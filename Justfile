@@ -1,6 +1,10 @@
 default:
     @just --list
 
+# ~/.shell's test-progress shows the run live and keeps it (~/.local/state/test-progress);
+# without it, the plain runner
+tp := if path_exists(env_var("HOME") / ".shell/scripts/test-progress") == "true" { env_var("HOME") / ".shell/scripts/test-progress run --" } else { "" }
+
 # run the bats test suite, one job per core when GNU parallel is installed
 # (TEST_JOBS=1 runs it one test at a time)
 test *ARGS:
@@ -9,7 +13,7 @@ test *ARGS:
     jobs="${TEST_JOBS:-}"
     if [[ -z "$jobs" ]] && command -v parallel > /dev/null 2>&1; then jobs=$(nproc); fi
     if [[ -n "$jobs" && "$jobs" != 1 ]]; then set -- --jobs "$jobs"; fi
-    bats "$@" {{ ARGS }} test
+    {{ tp }} bats "$@" {{ ARGS }} test
 
 # shellcheck the script, the bash completion it prints, and the test helpers
 lint:

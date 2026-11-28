@@ -6,6 +6,15 @@ All notable changes to claude-ask are recorded here, in the
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-11-27
+
+### Changed
+
+- `just test` runs through `~/.shell/scripts/test-progress` when it is installed: results
+  stream with a live view, and each run is kept in `~/.local/state/test-progress`
+  (`TEST_PROGRESS_MODE=pane` or `events just test` picks the view). Without it the recipe
+  runs bats as before.
+
 ## [0.16.1] - 2026-11-12
 
 ### Fixed

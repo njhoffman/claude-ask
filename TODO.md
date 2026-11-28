@@ -6,6 +6,17 @@ normal or `(p3)` low, and a category: `[bug]`, `[feature]`, `[refactor]`,
 
 Reviewed: 2026-11-12
 
+## 1. Open issues
+
+- [ ] **Ctrl-C and Ctrl-\ tests fail under `--jobs`** (p2) [test]
+  With GNU parallel (`just test`'s default, one job per core), six tests fail every time: chat
+  "Ctrl-C stops the answer", pty "Ctrl-C still stops an answer", "Ctrl-\ at the prompt ends the
+  chat", the two `/yank after Ctrl-C` cases and `/retry after Ctrl-C`. They pass with plain
+  `bats` or `TEST_JOBS=1` (checked 2026-11-27, with and without test-progress, which 0.16.2 routes
+  `just test` through). parallel leaves SIGINT alone (its jobs only ignore SIGALRM), so look at
+  how the interrupt reaches the chat under parallel: process groups, or which pty is the
+  controlling terminal.
+
 ## Completed
 
 ### 10. Small bugs and suggestions (completed 2026-11-12)
