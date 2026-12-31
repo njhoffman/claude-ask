@@ -124,24 +124,24 @@ setup() {
   jq -n '{turns: [{question: "q2", answer: "x"}, {question: "q3", answer: "y\nz"}],
     timestamp: "2026-11-02T00:00:00Z"}' > "$SESSION_DIR/two.json"
   history_records "$SESSION_DIR/two.json" "$SESSION_DIR/one.json"
-  [ "${#HISTORY_RECORDS[@]}" -eq 10 ]
+  [ "${#HISTORY_RECORDS[@]}" -eq 12 ]
   [ "${HISTORY_RECORDS[0]}" = "$SESSION_DIR/two.json" ]
   [ "${HISTORY_RECORDS[2]}" = "q2" ]
   [ "${HISTORY_RECORDS[3]}" = "3" ]
   [ "${HISTORY_RECORDS[4]}" = "2" ]
-  [ "${HISTORY_RECORDS[5]}" = "$SESSION_DIR/one.json" ]
-  [ "${HISTORY_RECORDS[6]}" = "1793491200" ]
-  [ "${HISTORY_RECORDS[8]}" = "2" ]
+  [ "${HISTORY_RECORDS[6]}" = "$SESSION_DIR/one.json" ]
+  [ "${HISTORY_RECORDS[7]}" = "1793491200" ]
+  [ "${HISTORY_RECORDS[9]}" = "2" ]
 }
 
 @test "history_records: a broken file keeps its name and the others still read" {
   jq -n '{question: "good", answer: "a", timestamp: "2026-11-01T00:00:00Z"}' > "$SESSION_DIR/good.json"
   printf '{not json' > "$SESSION_DIR/broken.json"
   history_records "$SESSION_DIR/broken.json" "$SESSION_DIR/good.json"
-  [ "${#HISTORY_RECORDS[@]}" -eq 10 ]
+  [ "${#HISTORY_RECORDS[@]}" -eq 12 ]
   [ "${HISTORY_RECORDS[0]}" = "$SESSION_DIR/broken.json" ]
   [ "${HISTORY_RECORDS[2]}" = "" ]
-  [ "${HISTORY_RECORDS[7]}" = "good" ]
+  [ "${HISTORY_RECORDS[8]}" = "good" ]
 }
 
 @test "history_records: a timestamp jq cannot read gives no age" {

@@ -211,3 +211,16 @@ setup() {
   [ "$status" -eq 0 ]
   grep -Eq '^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\] args parsed' "$TEST_TEMP_DIR/debug.log"
 }
+
+@test "format_cost: a tiny cost gets six decimals, zero stays short" {
+  source_claude_ask
+  local out
+  format_cost out 0.00003074
+  [ "$out" = '$0.000031' ]
+  format_cost out 3.074e-05
+  [ "$out" = '$0.000031' ]
+  format_cost out 0
+  [ "$out" = '$0.0000' ]
+  format_cost out 0.00021
+  [ "$out" = '$0.0002' ]
+}

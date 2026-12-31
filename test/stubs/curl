@@ -1,0 +1,37 @@
+#!/bin/bash
+# Stand-in for curl in the Groq tests (they put this directory first in PATH).
+#   CURL_STUB_FIXTURE  the reply to a question (default: groq_answer.sse)
+#   CURL_STUB_HTTP     its HTTP status (default 200)
+#   CURL_STUB_EXIT     "CODE MESSAGE": curl's own failure, after the fixture
+#   CURL_STUB_DELAY    seconds to wait before each line
+#   CURL_STUB_MODELS   the reply to /models (default: groq_models.json)
+# Each question's request goes to $TEST_TEMP_DIR/groq/N.json, the arguments to args
+# and the -K config to auth.
+fixtures="$(dirname "$0")/../fixtures"
+log="$TEST_TEMP_DIR/groq"
+mkdir -p "$log"
+printf '%s\n' "$@" >> "$log/args"
+body="" url="" prev=""
+for arg in "$@"; do
+  case "$prev" in
+    -K) cat "$arg" > "$log/auth" ;;
+    --data-binary) body="${arg#@}" ;;
+  esac
+  if [[ "$arg" == https://* ]]; then url="$arg"; fi
+  prev="$arg"
+done
+if [[ "$url" == */models ]]; then
+  echo x >> "$log/lists"
+  cat "${CURL_STUB_MODELS:-$fixtures/groq_models.json}"
+  exit 0
+fi
+n=1
+while [[ -e "$log/$n.json" ]]; do n=$((n + 1)); done
+cp "$body" "$log/$n.json"
+while IFS= read -r line || [[ -n "$line" ]]; do
+  if [[ -n "${CURL_STUB_DELAY:-}" ]]; then sleep "$CURL_STUB_DELAY"; fi
+  printf '%s\n' "$line"
+done < "${CURL_STUB_FIXTURE:-$fixtures/groq_answer.sse}"
+failed="${CURL_STUB_EXIT:-0 }"
+printf '\ncurl %s %s %s\n' "${CURL_STUB_HTTP:-200}" "${failed%% *}" "${failed#* }"
+exit "${failed%% *}"

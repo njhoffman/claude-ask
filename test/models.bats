@@ -114,7 +114,7 @@ zeta[1m]       Ze [31mta 2            Tab here" ]
   comp --model = o
   [ "$list" = "opus" ]
   comp --help claude
-  [ "$list" = "claude-opus-8" ]
+  [ "$list" = "claude claude-opus-8" ]
 }
 
 @test "zsh: --model and --model= complete the saved models, described" {

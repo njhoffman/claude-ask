@@ -38,3 +38,20 @@ Reviewed: 2026-12-31
   lines against `CLAUDE_ASK_RENDER_EVERY=100`, and failed once at a load of 37 on 8 cores (5 of
   5 passed alone). Since 0.17.0 a failure in CI also holds up the release. Give it more room, or
   have the stub wait for each pager run instead of a fixed time.
+- [x] **Config file and a second provider, Groq** (p1) [feature] (added 2026-12-31) (done 2026-12-31 09:37)
+  A settings file with every default, written by the first run, and `-p`/`--provider` (`claude`
+  or `groq`) with its own model and effort settings. Groq's stream is translated to the events
+  `claude` sends, so the parser, the bar and the session files are shared.
+- [x] **A question over 128 KB is answered but not saved** (p2) [bug] (added 2026-12-31) (done 2026-12-31 09:37)
+  `save_session` passes the question to `jq` with `--arg`, and Linux allows 128 KB for one
+  argument (found by piping in 200 KB): no session file, so `-r` cannot continue it. Use a file.
+- [~] **Rename the project to ai-ask** (p1) [feature] (added 2026-12-31)
+  `ai-ask` is the command, `claude-ask` and `groq-ask` are it with `--provider` set. Move the
+  saved sessions, usage log, config and history, and keep the `CLAUDE_ASK_*` variables working.
+- [ ] **"stdout a file, stderr a terminal" can fail on a busy machine** (p3) [test] (added 2026-12-31)
+  `test/pipes_and_files.bats`: failed once in a full run at a load of 23 on 8 cores, passed on
+  retry and 15 of 15 alone. The pty helper's output had no bar; perhaps it ends before reading all.
+- [ ] **Groq's web search and code execution** (p3) [feature] (added 2026-12-31)
+  `gpt-oss` takes `tools: [{"type": "browser_search"}, {"type": "code_interpreter"}]`, run on
+  Groq's side. Could be a `tools_groq` setting. Find out first how they are billed, since the cost
+  shown is worked out from tokens alone.

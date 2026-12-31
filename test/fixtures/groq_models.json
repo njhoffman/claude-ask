@@ -1,0 +1,5 @@
+{"object":"list","data":[
+{"id":"openai/gpt-oss-120b","name":"GPT OSS 120B","context_window":131072,"input_modalities":["text"],"output_modalities":["text"],"pricing":{"prompt":"0.00000033","completion":"0.00000071","input_cache_read":"0.00000017"}},
+{"id":"whisper-large-v3","name":"Whisper","context_window":448,"input_modalities":["audio"],"output_modalities":["transcription"],"pricing":null},
+{"id":"meta-llama/llama-prompt-guard-2-22m","name":"Prompt Guard","context_window":512,"input_modalities":["text"],"output_modalities":["text"],"pricing":{"prompt":"0.00000003","completion":"0.00000003"}},
+{"id":"allam-2-7b","name":"ALLaM-2-7b","context_window":4096,"input_modalities":["text"],"output_modalities":["text"]}]}

@@ -17,6 +17,11 @@ common_setup() {
   export XDG_STATE_HOME="$TEST_TEMP_DIR/state"
   export XDG_CACHE_HOME="$TEST_TEMP_DIR/cache"
   export CLAUDE_CONFIG_DIR="$TEST_TEMP_DIR/claude"
+  # A config file is there, or each test would write one; claude's own effort, which
+  # most tests were written for
+  export XDG_CONFIG_HOME="$TEST_TEMP_DIR/config"
+  mkdir -p "$XDG_CONFIG_HOME/claude-ask"
+  echo "effort_claude=default" > "$XDG_CONFIG_HOME/claude-ask/config"
   mkdir -p "$SESSION_DIR" "$XDG_RUNTIME_DIR"
   export CLAUDE_ASK_BIN="$STUB_DIR/claude"
   export CLAUDE_STUB_FIXTURE="$FIXTURES_DIR/full_session.jsonl"
@@ -34,7 +39,9 @@ common_setup() {
   export CLAUDE_ASK_FORCE_TTY=1
   # VISUAL comes before the EDITOR a test sets, and would open the real editor
   unset NO_COLOR VISUAL CLAUDE_ASK_COLORS CLAUDE_ASK_ARGS
-  unset CLAUDE_ASK_EFFORT CLAUDE_ASK_MODEL CLAUDE_ASK_FULL
+  unset CLAUDE_ASK_EFFORT CLAUDE_ASK_MODEL CLAUDE_ASK_FULL CLAUDE_ASK_PROVIDER
+  # Never the real key: only test/stubs/curl may answer for Groq
+  unset GROQ_API_KEY CURL_STUB_FIXTURE CURL_STUB_HTTP CURL_STUB_EXIT CURL_STUB_DELAY CURL_STUB_MODELS
   export COLORTERM=truecolor
   exec < /dev/null
   # Never the real tmux session the suite may run in, nor the clipboard

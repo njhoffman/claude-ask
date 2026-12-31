@@ -28,6 +28,24 @@ through a pager with a themed status bar redrawn just below the streamed text
 
 ## Architecture
 
+- **Config file**: `config_settings` is the one list (key, default, pattern, description);
+  `load_config` fills `CONF` before the options are parsed and keeps its errors in
+  `CONFIG_ERRORS`, reported after, so `--help` works with a broken file. `create_config`
+  runs only when something is asked. Order: switch, session, environment, file. `common_setup`
+  writes one with `effort_claude=default`, which most tests were written for.
+- **Providers**: `PROVIDER` is `claude` or `groq`; `provider_defaults` sets `MODEL` and `EFFORT`
+  for it (`CLAUDE_ASK_MODEL` and `_EFFORT` are claude's only), again when `resume_session` or
+  `/provider` changes it. A session file has `provider` (none means claude) and stays with it.
+- **Groq**: `groq_stream` runs `curl` and `GROQ_STREAM_JQ`, which turns its server-sent events
+  into claude's stream-json, so nothing after `ask_once`'s start knows the difference: the model
+  is `groq/MAKER/MODEL`, the cost and API time are running totals as claude's are, the
+  session id is the first reply's id. curl's `-w` line tells the filter how it ended. No init
+  event before the first chunk, so a refused request saves no session. Groq is stateless:
+  `GROQ_REQUEST_JQ` sends the file's answered turns. Prices are columns 4 to 6 of
+  `models-groq.tsv`, from the undocumented `pricing` of `/models`. The key goes through `-K <(groq_auth)`.
+  Tests put `test/stubs/curl` first in `PATH`; `groq_answer.sse` is recorded, with the
+  answer and the cached tokens changed.
+
 - **Status bar themes**: `--theme minimal|bubbles|powerline` (catppuccin mocha
   palette, nerd font separators for bubbles/powerline).
 - **Pager**: default `nvcat --pager less` (`CLAUDE_ASK_PAGER` overrides; a
@@ -91,7 +109,7 @@ through a pager with a themed status bar redrawn just below the streamed text
   handled in `chat_loop`, which needs the composed text); a first word that is not `/[a-z]+`
   is a question.
 - **Effort and model**: `EFFORT` and `MODEL` (`-e`, `-m`, `CLAUDE_ASK_EFFORT`,
-  `CLAUDE_ASK_MODEL`, `/effort`, `/model`; empty means claude's default) are
+  `CLAUDE_ASK_MODEL`, the config file, `/effort`, `/model`; empty means claude's default) are
   passed as `--effort` and `--model` on every turn. The stream never reports
   the effort: `read_effort_used` takes it from claude's own transcript
   (`$CLAUDE_CONFIG_DIR/projects/*/ID.jsonl`) after each answer, and the status bar
@@ -158,7 +176,7 @@ through a pager with a themed status bar redrawn just below the streamed text
   put right by `with_totals` when they get a turn. `just smoke` checks this for real.
 - **Models**: `--refresh` (`refresh_models`) sends `claude` the stream-json `initialize`
   control request, whose reply lists the models with no paid request, and saves
-  `MODELS_FILE`, tab-separated so the completions and `load_models` read it without `jq`.
+  a file per provider (`models_file`), tab-separated so the completions and `load_models` read it without `jq`.
   The completion scripts read it when they run, and hold the aliases for when it is
   missing. Help, man page and README text must not depend on it; only `--help MODEL` does.
 - **Usage log**: `ask_once` sets `REQUEST_START` and every way out of it calls `log_usage`

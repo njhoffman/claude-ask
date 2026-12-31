@@ -159,7 +159,7 @@ help_options() {
   local kind
   for kind in "${HELP_KINDS[@]}"; do
     values_of "$kind"
-    [ "${#VALUES_OF[@]}" -ge 3 ]
+    [ "${#VALUES_OF[@]}" -ge 2 ]
     if [[ "$kind" == model ]]; then
       grep -qF -- "_claude_ask_models ${VALUES_OF[*]})" "$BASH_COMP"
     else
@@ -171,6 +171,8 @@ help_options() {
   [ "${VALUES_OF[*]}" = "${EFFORT_LEVELS//,/}" ]
   values_of model
   [ "${VALUES_OF[*]}" = "${MODEL_ALIASES[*]}" ]
+  values_of provider
+  [ "${VALUES_OF[*]}" = "${PROVIDERS[*]}" ]
   values_of theme
   [ "${VALUES_OF[*]}" = "${THEMES[*]}" ]
 }

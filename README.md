@@ -1,7 +1,7 @@
 # claude-ask
 
-Ask Claude a question from the terminal. `claude-ask` runs
-`claude -p --output-format stream-json` and streams the answer, word by word or
+Ask Claude, or an open model on Groq, a question in the terminal. `claude-ask` runs
+`claude -p --output-format stream-json` (or calls Groq's API) and streams the answer, word by word or
 through a pager block by block, with a status bar (model and version, effort, tokens, cost, time)
 drawn just below the
 text as it arrives; the final bar stays under the answer.
@@ -18,6 +18,7 @@ git diff | claude-ask "Review this"      # or follows the question
 claude-ask "List 3 colors" > colors.txt  # just the answer in the file
 claude-ask --theme powerline "..."       # minimal | bubbles | powerline
 claude-ask -e high -m sonnet "..."       # effort level and model
+claude-ask -p groq "..."                 # ask an open model on Groq
 claude-ask -Y "..."                      # copy the answer's code blocks
 claude-ask -y                            # copy the last saved answer
 claude-ask --split "..."                 # answer in a new tmux pane
@@ -30,7 +31,8 @@ claude-ask --version                     # print the version
 claude-ask --help                        # every option
 ```
 
-For Linux. Needs bash 5, `claude` (Claude Code) and `jq` 1.6 or newer; `--popup` needs
+For Linux. Needs bash 5, `jq` 1.6 or newer, and `claude` (Claude Code), or for Groq
+`curl` 7.75 or newer and an API key; `--popup` needs
 tmux 3.2. CI runs on Ubuntu 22.04 and 24.04. Answers are rendered with
 `nvcat --pager less` (Neovim Markdown rendering, paged with `less` when
 printed straight to the terminal); without `nvcat` they print as plain text.
@@ -46,10 +48,11 @@ move there on the first run); `CLAUDE_ASK_BIN` names a different `claude` comman
 
 `-e` / `--effort` sets the effort (thinking) level, one of `low`, `medium`,
 `high`, `xhigh`, `max`, and `-m` / `--model` the model (an alias such as
-`opus` or a full name); `CLAUDE_ASK_EFFORT` and `CLAUDE_ASK_MODEL` set the
-defaults. Both are passed to `claude` on every turn. The status bar shows the
-model with its version (`opus 5.5`) and, after it, the effort level; with no
-effort given, `claude` uses its own setting, which the bar shows once the first
+`opus` or a full name). The defaults are in the [config file](#config-file): `low`
+effort, and `claude`'s own model. `CLAUDE_ASK_EFFORT` and `CLAUDE_ASK_MODEL` win over
+it, for `claude` only, and `-e default` asks for no level. Both are passed on every turn. The status bar shows the
+model with its version (`opus 5.5`) and, after it, the effort level; with
+`default`, `claude` uses its own setting, which the bar shows once the first
 answer is finished (it is read from the session file `claude` keeps). The level's
 color goes from gray for `low` through yellow, orange and light red to red for
 `max`. `-r` keeps the effort and model the session was
@@ -75,6 +78,47 @@ In a terminal too narrow for the whole status bar, segments are left out
 from the right (done, duration, cost, tokens); `CLAUDE_ASK_COLUMNS` sets the
 width it is fitted to.
 
+## Config file
+
+`${XDG_CONFIG_HOME:-~/.config}/claude-ask/config` holds the default settings. The first run
+that asks something writes it, with every setting and its default, and a line on what each
+takes; after that it is yours, and nothing changes it. It has `KEY=VALUE` lines:
+
+```sh
+provider=claude
+model_claude=default
+model_groq=openai/gpt-oss-120b
+effort_claude=low
+effort_groq=low
+full=false
+```
+
+The others are `theme`, `pager` (`none` for plain text), `stream`, `save_raw`, `split`,
+`popup_size`, `popup_pager`, `usage_limit`, `colors`, `clipboard`, `session_dir` and
+`claude_args`. A switch wins over a resumed session, that over the environment variables
+(but `CLAUDE_ASK_MODEL` and `CLAUDE_ASK_ARGS` win over a session's), and those over the
+file. The file is read as text: nothing in it runs, though `pager`, `popup_pager` and
+`clipboard` are commands `claude-ask` then uses. A wrong value stops the run and names its line;
+a setting it does not know only warns. A setting left out has its default.
+
+## Groq
+
+`-p groq` (`--provider=groq`, or `provider=groq` in the config file) asks a model on
+[Groq](https://console.groq.com/docs) instead of Claude. It needs an API key in
+`GROQ_API_KEY`. The model is `openai/gpt-oss-120b` unless `model_groq` or `-m` names
+another; `claude-ask -p groq --refresh` lists them with their prices.
+
+- Groq only answers: it has no tools and does not see your files, `CLAUDE.md` or hooks.
+- It keeps no conversation, so the answered turns are sent again with each question, and
+  a long chat costs more per question. An interrupted answer is not part of what is sent.
+- A session stays with its provider. `-r` goes on with the newest session, whoever has it;
+  `-p groq -r` with the newest one on Groq. In a chat `/provider groq` starts a new conversation.
+- Which effort levels work depends on the model: `gpt-oss` takes `low`, `medium` and
+  `high`. For one that takes none use `-e default`.
+- Groq reports tokens but no cost. The cost shown is worked out from its list of prices, which
+  is fetched when needed and again after a month; a model with no price there has no cost.
+- `--save-raw` saves the stream after it is translated to the events `claude` sends.
+
 ## Switches
 
 `claude-ask --help VALUE` (`--help high`, `--help powerline`) has a page for each value a
@@ -82,7 +126,7 @@ switch takes, and `man claude-ask` all of it in one.
 
 <!-- help: just readme-help -->
 ```text
-claude-ask - Ask Claude a question from the terminal with a styled status bar
+claude-ask - Ask Claude or Groq a question in the terminal, with a status bar
 
 Usage:
   claude-ask [switches]
@@ -110,10 +154,11 @@ Switches:
   -i, --interactive        Keep the chat open after answering the question
   -r, --resume[=ID|N]      Continue the newest saved session, or the one named
   -e, --effort=LEVEL       Effort (thinking) level (low, medium, high, xhigh,
-                           max; default: claude's own)
+                           max, or default for the provider's own; default: low)
+  -p, --provider=NAME      Who answers (claude, groq; default: claude)
   -m, --model=MODEL        Model alias or full name; with no value, lists them
                            (opus, sonnet, haiku, fable; default: claude's own)
-      --refresh            Get claude's list of models, for --model and
+      --refresh            Get the provider's list of models, for --model and
                            completion, and print it
   -y, --yank               Copy the answer, or with no question the last saved
                            one
@@ -128,7 +173,7 @@ Switches:
       --full               Start claude with your hooks and MCP servers, which
                            is slower
       --no-stream          Show only the status bar until the answer is complete
-      --save-raw           Also save claude's raw JSON stream, as NAME.jsonl
+      --save-raw           Also save the raw JSON stream, as NAME.jsonl
       --history[=N]        List saved sessions, or only the newest N
       --usage[=N]          List the newest N requests' model, effort, tokens,
                            time and cost, with totals (default: 20)
@@ -161,8 +206,10 @@ Environment:
   CLAUDE_ASK_BIN                The claude command to run (default: claude)
   CLAUDE_ASK_ARGS               Words for claude's command line, quoted as in a
                                 shell
-  CLAUDE_ASK_EFFORT             The default effort level
-  CLAUDE_ASK_MODEL              The default model
+  GROQ_API_KEY                  The key for --provider=groq
+  CLAUDE_ASK_PROVIDER           The default provider
+  CLAUDE_ASK_EFFORT             The default effort level for claude
+  CLAUDE_ASK_MODEL              The default model for claude
   CLAUDE_ASK_FULL               When set and not 0, --full is the default
   CLAUDE_ASK_PAGER              The default pager command (default: nvcat
                                 --pager less)
@@ -185,21 +232,24 @@ Environment:
   CLAUDE_ASK_FORCE_TTY          Draw as if stdout were a terminal, for tests
 
 Files:
+  ~/.config/claude-ask/config            Default settings, written by the first
+                                         run that asks something
   ~/.local/share/claude-ask/sessions/    Saved sessions, one JSON file each
   ~/.local/share/claude-ask/usage.jsonl  What each request used, one JSON line
                                          each
-  ~/.cache/claude-ask/models.tsv         The models --refresh found
+  ~/.cache/claude-ask/models.tsv         The models --refresh found (Groq's in
+                                         models-groq.tsv)
   ~/.local/state/claude-ask/history      Questions, for the prompt's up arrow
 
 Examples:
   claude-ask "Explain git rebase"
       Ask one question
-  claude-ask
-      Start a chat
   claude-ask -r "And with --onto?"
       Follow up in the newest session
   git diff | claude-ask -e high "Review this"
       Ask about piped input, with more thinking
+  claude-ask -p groq "Explain git rebase"
+      Ask an open model on Groq
   claude-ask -Y "A bash loop over lines of a file"
       Ask, and copy the code in the answer
 ```

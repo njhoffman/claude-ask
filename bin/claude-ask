@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# claude-ask - Ask Claude a question from the terminal with a styled status bar
+# claude-ask - Ask Claude or Groq a question in the terminal, with a status bar
 #
 # What --help, --manpage and --completions print comes from the lists under "Help,
 # man page and completions".
@@ -53,33 +53,137 @@ if [[ -n "${LC_ALL:-}" ]]; then
 fi
 export LC_NUMERIC=C
 
+THEMES=(minimal bubbles powerline)
+MODEL_ALIASES=(opus sonnet haiku fable)
+PROVIDERS=(claude groq)
+GROQ_URL="https://api.groq.com/openai/v1"
+GROQ_MODEL="openai/gpt-oss-120b" # model_groq=default
+GROQ_MODELS=("$GROQ_MODEL" "openai/gpt-oss-20b") # known before the first --refresh
+
+# ---------------------------------------------------------------------------
+# Config file: KEY=VALUE lines, read as text and never run. A switch, a resumed
+# session and an environment variable all win over it.
+# ---------------------------------------------------------------------------
+CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/claude-ask/config"
+
+# config_settings CALLBACK: every setting, as
+#   CALLBACK KEY DEFAULT PATTERN DESCRIPTION
+# PATTERN is what a value must match. The one list for reading the file, checking
+# it and writing the first one.
+config_settings() {
+  local themes="${THEMES[*]}" providers="${PROVIDERS[*]}" on_off='true|false|yes|no'
+  "$1" provider claude "${providers// /|}" "Who answers: ${providers// / or }"
+  "$1" model_claude default '[^[:space:]]+' "Model for claude: an alias, a full name, or default for claude's own"
+  "$1" model_groq "$GROQ_MODEL" '[^[:space:]]+' "Model for groq: claude-ask -p groq --refresh lists them"
+  "$1" effort_claude low 'default|low|medium|high|xhigh|max' "Effort for claude: low, medium, high, xhigh, max, or default for claude's own"
+  "$1" effort_groq low 'default|none|minimal|low|medium|high|xhigh|max' "Effort for groq: gpt-oss takes low, medium and high; default sends none"
+  "$1" theme minimal "${themes// /|}" "Status bar theme: ${themes// /, }"
+  "$1" pager "nvcat --pager less" '.+' "Renders the answer, run with bash -c; none for plain text"
+  "$1" stream true "$on_off" "Show the answer as it arrives (true, false)"
+  "$1" full false "$on_off" "Start claude with your hooks and MCP servers, which is slower (true, false)"
+  "$1" save_raw false "$on_off" "Also save the raw JSON stream of each session (true, false)"
+  "$1" split auto 'h|v|auto' "Direction of --split: h, v or auto"
+  "$1" popup_size 80% '[0-9]+%?(x[0-9]+%?)?' "Size of --popup: WIDTH or WIDTHxHEIGHT"
+  "$1" popup_pager "less -R -+F" '.+' "Pager for the answer in --popup"
+  "$1" usage_limit 20 '[1-9][0-9]{0,8}' "How many requests --usage lists"
+  "$1" colors auto 'auto|truecolor|256|16|none' "Color depth: auto, truecolor, 256, 16 or none"
+  "$1" clipboard auto '.+' "Command that copies stdin, run with bash -c; auto finds one"
+  "$1" session_dir default 'default|[/~].*' "Where sessions are saved; default is ~/.local/share/claude-ask/sessions"
+  "$1" claude_args "" '.*' "Words for claude's command line, quoted as in a shell"
+}
+
+declare -gA CONF=() CONF_PATTERN=()
+CONFIG_ERRORS=()   # each stops the run, once the options are parsed: --help still works
+CONFIG_WARNINGS=()
+config_default() {
+  CONF[$1]="$2"
+  CONF_PATTERN[$1]="$3"
+}
+load_config() {
+  local line key value n=0
+  config_settings config_default
+  [[ -f "$CONFIG_FILE" && -r "$CONFIG_FILE" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    n=$((n + 1))
+    line="${line%$'\r'}"
+    if [[ "$line" =~ ^[[:space:]]*(#|$) ]]; then continue; fi
+    if [[ ! "$line" =~ ^[[:space:]]*([A-Za-z_]+)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+      CONFIG_ERRORS+=("$CONFIG_FILE:$n: not a KEY=VALUE line")
+      continue
+    fi
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    value="${value%"${value##*[![:space:]]}"}"
+    # One pair of quotes around the whole value, as in a shell file
+    if [[ "$value" =~ ^\"([^\"]*)\"$ || "$value" =~ ^\'([^\']*)\'$ ]]; then value="${BASH_REMATCH[1]}"; fi
+    if [[ -z "${CONF_PATTERN[$key]:-}" ]]; then
+      CONFIG_WARNINGS+=("$CONFIG_FILE:$n: unknown setting $key")
+    elif [[ ! "$value" =~ ^(${CONF_PATTERN[$key]})$ ]]; then
+      CONFIG_ERRORS+=("$CONFIG_FILE:$n: \"$value\" is not a value for $key")
+    else
+      if [[ "${CONF_PATTERN[$key]}" == true* ]]; then
+        value="${value/#yes/true}"
+        value="${value/#no/false}"
+      fi
+      CONF[$key]="$value"
+    fi
+  done < "$CONFIG_FILE"
+}
+
+# The first run that asks something writes the file, with every setting at its
+# default. Never over one that is there (ln fails), and not being able to is no
+# reason to stop.
+config_entry() { printf '\n# %s\n%s=%s\n' "$4" "$1" "$2"; }
+create_config() {
+  local tmp="$CONFIG_FILE.tmp.$$"
+  if [[ -e "$CONFIG_FILE" || -L "$CONFIG_FILE" ]]; then return 0; fi
+  if {
+    mkdir -p "${CONFIG_FILE%/*}" && {
+      echo "# claude-ask settings: KEY=VALUE, a comment on a line of its own."
+      echo "# Switches, a resumed session and environment variables win over these."
+      config_settings config_entry
+    } > "$tmp" && ln "$tmp" "$CONFIG_FILE"
+  } 2> /dev/null; then
+    echo "claude-ask: wrote the default settings to $CONFIG_FILE" >&2
+  else
+    debug_log "could not write $CONFIG_FILE"
+  fi
+  rm -f "$tmp" 2> /dev/null || true
+}
+load_config
+
 # ---------------------------------------------------------------------------
 # Defaults
 # ---------------------------------------------------------------------------
-THEME="minimal"
-THEMES=(minimal bubbles powerline)
-MODEL_ALIASES=(opus sonnet haiku fable)
+THEME="${CONF[theme]}"
 # What --refresh saves: a model a line, its name for --model, its title and its
-# description, with tabs between. The completions read it too.
-MODELS_FILE="${XDG_CACHE_HOME:-$HOME/.cache}/claude-ask/models.tsv"
+# description, with tabs between (Groq's also has three prices). The completions
+# read it too. models_file OUT PROVIDER names a provider's.
+models_file() {
+  local _dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude-ask"
+  if [[ "$2" == claude ]]; then printf -v "$1" '%s' "$_dir/models.tsv"; else printf -v "$1" '%s' "$_dir/models-$2.tsv"; fi
+}
 REFRESH=0
 # nvcat renders Markdown with Neovim; it pages with less only when writing to
 # a terminal, so while streaming (output read back through a pipe) it prints
-PAGER_CMD="${CLAUDE_ASK_PAGER:-nvcat --pager less}"
+PAGER_CMD="${CLAUDE_ASK_PAGER:-${CONF[pager]}}"
 PAGER_IS_DEFAULT=1
 USE_PAGER=1
+if [[ "$PAGER_CMD" == none ]]; then USE_PAGER=0; fi
 STREAM_OUTPUT=1
+if [[ "${CONF[stream]}" == false ]]; then STREAM_OUTPUT=0; fi
 SAVE_RAW=0
+if [[ "${CONF[save_raw]}" == true ]]; then SAVE_RAW=1; fi
 # 0: claude starts without hooks and MCP servers, which can take longer than the
 # answer. --full, or CLAUDE_ASK_FULL set to anything but 0, starts it with them.
 FULL=0
-if [[ "${CLAUDE_ASK_FULL:-0}" != 0 ]]; then FULL=1; fi
+if [[ "${CLAUDE_ASK_FULL:-${CONF[full]}}" != @(0|false) ]]; then FULL=1; fi
 DEMO_THEMES=0
 DEMO_OUTPUT=0
 SHOW_HISTORY=0
 HISTORY_LIMIT=0 # --history=N
 SHOW_USAGE=0
-USAGE_LIMIT=20 # --usage=N
+USAGE_LIMIT="${CONF[usage_limit]}" # --usage=N
 SEARCH_TEXT=""
 DELETE_SESSION=""
 PRUNE_AGE=""
@@ -96,6 +200,9 @@ CHAT_HISTORY_FILE="$STATE_DIR/history"
 MAX_DISPLAY_NAME=20
 DEFAULT_SESSION_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/claude-ask/sessions"
 OLD_SESSION_DIR="$HOME/.local/share/claude/cli-sessions" # before 0.10.0
+if [[ -z "${SESSION_DIR:-}" && "${CONF[session_dir]}" != default ]]; then
+  SESSION_DIR="${CONF[session_dir]/#~\//$HOME/}"
+fi
 SESSION_DIR_CHOSEN="${SESSION_DIR:+1}"
 SESSION_DIR="${SESSION_DIR:-$DEFAULT_SESSION_DIR}"
 # One line per request, beside the default sessions, or inside a chosen
@@ -103,13 +210,49 @@ SESSION_DIR="${SESSION_DIR:-$DEFAULT_SESSION_DIR}"
 USAGE_LOG="${DEFAULT_SESSION_DIR%/*}/usage.jsonl"
 if [[ -n "$SESSION_DIR_CHOSEN" ]]; then USAGE_LOG="$SESSION_DIR/.usage.jsonl"; fi
 CLAUDE_BIN="${CLAUDE_ASK_BIN:-claude}"
-# Passed to claude as --effort and --model; empty means claude's own default.
-# The stream never says which effort claude used: read_effort_used finds it.
-EFFORT="${CLAUDE_ASK_EFFORT:-}"
+PROVIDER="${CLAUDE_ASK_PROVIDER:-${CONF[provider]}}"
+PROVIDER_GIVEN=0 # 1 with -p
+# What the provider is asked with; empty means its own default.
+# claude's stream never says which effort it used: read_effort_used finds it.
+EFFORT=""
 EFFORT_GIVEN=0 # 1 with -e, which wins over a resumed session's; the variable does not
-MODEL="${CLAUDE_ASK_MODEL:-}"
-EFFORT_RE='^(low|medium|high|xhigh|max)$'
+MODEL=""
+MODEL_GIVEN=0  # 1 with -m
+MODEL_FIXED=0  # 1 when it wins over a resumed session's: -m or CLAUDE_ASK_MODEL
 EFFORT_LEVELS="low, medium, high, xhigh, max"
+GROQ_EFFORT_LEVELS="none, minimal, low, medium, high, xhigh, max" # each model takes some
+
+# effort_levels OUT, effort_ok LEVEL: the levels PROVIDER takes
+effort_levels() {
+  if [[ "$PROVIDER" == groq ]]; then printf -v "$1" '%s' "$GROQ_EFFORT_LEVELS"; else printf -v "$1" '%s' "$EFFORT_LEVELS"; fi
+}
+effort_ok() {
+  local levels
+  effort_levels levels
+  [[ -n "$1" && "$1" != *[,\ ]* && ", $levels, " == *", $1, "* ]]
+}
+
+# provider_defaults: MODEL and EFFORT for PROVIDER, where -m and -e did not give
+# them. The environment variables are claude's: their values mean nothing to Groq.
+provider_defaults() {
+  local model="${CONF[model_$PROVIDER]}" effort="${CONF[effort_$PROVIDER]}"
+  MODEL_FIXED=$MODEL_GIVEN
+  if [[ "$PROVIDER" == claude ]]; then
+    effort="${CLAUDE_ASK_EFFORT:-$effort}"
+    if [[ -n "${CLAUDE_ASK_MODEL:-}" ]]; then
+      model="$CLAUDE_ASK_MODEL"
+      MODEL_FIXED=1
+    elif [[ "$model" == default ]]; then
+      model=""
+    fi
+  elif [[ "$model" == default ]]; then
+    model="$GROQ_MODEL"
+  fi
+  if [[ "$effort" == default ]]; then effort=""; fi
+  if ((!MODEL_GIVEN)); then MODEL="$model"; fi
+  if ((!EFFORT_GIVEN)); then EFFORT="$effort"; fi
+  if [[ "$PROVIDER" == groq && "$MODEL" == default ]]; then MODEL="$model"; fi
+}
 # Terminal width for fitting the status bar (0: unknown, nothing is fitted);
 # read_term_cols sets it, CLAUDE_ASK_COLUMNS overrides it
 TERM_COLS=0
@@ -117,7 +260,7 @@ YANK=""          # answer or code: copy each new answer, or its code blocks
 YANK_CODE_N=""   # with code: only this block
 YANK_PREVIOUS=0  # -y/-Y with no question: copy a saved answer and exit
 TMUX_MODE=""     # split or popup
-SPLIT_DIR="auto" # h, v or auto
+SPLIT_DIR="${CONF[split]}" # h, v or auto
 
 # ---------------------------------------------------------------------------
 # Debug logging (must be defined before arg parsing)
@@ -135,7 +278,7 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-CLAUDE_ASK_VERSION="0.21.0"
+CLAUDE_ASK_VERSION="0.22.0"
 print_version() {
   printf 'claude-ask %s\n' "$CLAUDE_ASK_VERSION"
 }
@@ -143,7 +286,7 @@ print_version() {
 # ---------------------------------------------------------------------------
 # Help, man page and completions, all from the lists here (help-format v1)
 # ---------------------------------------------------------------------------
-HELP_SUMMARY="Ask Claude a question from the terminal with a styled status bar"
+HELP_SUMMARY="Ask Claude or Groq a question in the terminal, with a status bar"
 
 # help_switches CALLBACK: every switch, in --help's order, as
 #   CALLBACK SHORT LONG MODE PLACEHOLDER VALUES EXCLUDES DESCRIPTION
@@ -154,12 +297,13 @@ HELP_SUMMARY="Ask Claude a question from the terminal with a styled status bar"
 # "repeat": it can be given again). Allowed values and defaults go last, in
 # parentheses.
 help_switches() {
-  local themes="${THEMES[*]}" models="${MODEL_ALIASES[*]}"
+  local themes="${THEMES[*]}" models="${MODEL_ALIASES[*]}" providers="${PROVIDERS[*]}"
   "$1" -i --interactive none - - - "Keep the chat open after answering the question"
   "$1" -r --resume opt "ID|N" sessions - "Continue the newest saved session, or the one named"
-  "$1" -e --effort req LEVEL effort - "Effort (thinking) level ($EFFORT_LEVELS; default: claude's own)"
+  "$1" -e --effort req LEVEL effort - "Effort (thinking) level ($EFFORT_LEVELS, or default for the provider's own; default: low)"
+  "$1" -p --provider req NAME provider - "Who answers (${providers// /, }; default: claude)"
   "$1" -m --model req MODEL model - "Model alias or full name; with no value, lists them (${models// /, }; default: claude's own)"
-  "$1" - --refresh none - - all "Get claude's list of models, for --model and completion, and print it"
+  "$1" - --refresh none - - all "Get the provider's list of models, for --model and completion, and print it"
   "$1" -y --yank none - - "-Y --yank-code" "Copy the answer, or with no question the last saved one"
   "$1" -Y --yank-code opt N - "-y --yank" "Copy the answer's code blocks, or only block N"
   "$1" - --split opt DIR split --popup "Run in a new tmux pane (h, v, auto; default: auto)"
@@ -169,7 +313,7 @@ help_switches() {
   "$1" - --no-pager none - - --pager "Print the answer as plain text"
   "$1" - --full none - - - "Start claude with your hooks and MCP servers, which is slower"
   "$1" - --no-stream none - - - "Show only the status bar until the answer is complete"
-  "$1" - --save-raw none - - - "Also save claude's raw JSON stream, as NAME.jsonl"
+  "$1" - --save-raw none - - - "Also save the raw JSON stream, as NAME.jsonl"
   "$1" - --history opt N - - "List saved sessions, or only the newest N"
   "$1" - --usage opt N - - "List the newest N requests' model, effort, tokens, time and cost, with totals (default: 20)"
   "$1" - --search req TEXT - - "List the sessions with TEXT in a question or an answer"
@@ -197,6 +341,9 @@ help_topics() {
   local split="With a question the answer goes to the new pane, which stays open as a chat, while you stay here. Without one you chat there. Needs tmux."
   local age="The age is counted from the time a session was saved. The sessions are listed first, and deleted only after you agree (or with --force)."
   local shell="The script completes the switches, their values and saved session names. just install writes it where the shell looks."
+  local provider="A conversation stays with its provider: -r goes on with the one that has the session. The provider setting of the config file is the default, and /provider changes it in a chat."
+  "$1" provider claude "Claude, through the claude command" "$provider Claude can read files and use tools, as Claude Code does."
+  "$1" provider groq "Open models on Groq, through its API" "$provider Needs curl and an API key in GROQ_API_KEY. Groq only answers: it has no tools and does not see your files. The earlier turns are sent again with each question."
   "$1" effort low "The least thinking, for quick answers" "$effort"
   "$1" effort medium "Moderate thinking" "$effort"
   "$1" effort high "More thinking, for harder questions" "$effort"
@@ -219,7 +366,7 @@ help_topics() {
   "$1" shell zsh "Completion script for zsh" "$shell"
   "$1" shell fish "Completion script for fish" "$shell"
 }
-HELP_KINDS=(effort model theme split age shell)
+HELP_KINDS=(provider effort model theme split age shell)
 
 help_usages=(
   'claude-ask [switches]'
@@ -243,8 +390,10 @@ help_environment() {
   "$1" CLICOLOR_FORCE "When 1, this help is colored in a pipe too"
   "$1" CLAUDE_ASK_BIN "The claude command to run (default: claude)"
   "$1" CLAUDE_ASK_ARGS "Words for claude's command line, quoted as in a shell"
-  "$1" CLAUDE_ASK_EFFORT "The default effort level"
-  "$1" CLAUDE_ASK_MODEL "The default model"
+  "$1" GROQ_API_KEY "The key for --provider=groq"
+  "$1" CLAUDE_ASK_PROVIDER "The default provider"
+  "$1" CLAUDE_ASK_EFFORT "The default effort level for claude"
+  "$1" CLAUDE_ASK_MODEL "The default model for claude"
   "$1" CLAUDE_ASK_FULL "When set and not 0, --full is the default"
   "$1" CLAUDE_ASK_PAGER "The default pager command (default: nvcat --pager less)"
   "$1" CLAUDE_ASK_COLORS "Color depth (truecolor, 256, 16, none; default: from COLORTERM and TERM)"
@@ -259,16 +408,17 @@ help_environment() {
 }
 # shellcheck disable=SC2088 # shown as it is
 help_files() {
+  "$1" "~/.config/claude-ask/config" "Default settings, written by the first run that asks something"
   "$1" "~/.local/share/claude-ask/sessions/" "Saved sessions, one JSON file each"
   "$1" "~/.local/share/claude-ask/usage.jsonl" "What each request used, one JSON line each"
-  "$1" "~/.cache/claude-ask/models.tsv" "The models --refresh found"
+  "$1" "~/.cache/claude-ask/models.tsv" "The models --refresh found (Groq's in models-groq.tsv)"
   "$1" "~/.local/state/claude-ask/history" "Questions, for the prompt's up arrow"
 }
 help_examples() {
   "$1" 'claude-ask "Explain git rebase"' "Ask one question"
-  "$1" 'claude-ask' "Start a chat"
   "$1" 'claude-ask -r "And with --onto?"' "Follow up in the newest session"
   "$1" 'git diff | claude-ask -e high "Review this"' "Ask about piped input, with more thinking"
+  "$1" 'claude-ask -p groq "Explain git rebase"' "Ask an open model on Groq"
   "$1" 'claude-ask -Y "A bash loop over lines of a file"' "Ask, and copy the code in the answer"
 }
 
@@ -277,6 +427,12 @@ help_examples() {
 # shellcheck disable=SC2016 # commands to show, not run
 topic_forms() {
   case "$1" in
+    provider)
+      TOPIC_USAGE="claude-ask --provider=$2 [\"QUESTION\"]"
+      TOPIC_EXAMPLES=("claude-ask -p $2 \"Explain git rebase\"" "Ask one question"
+        "claude-ask -p $2 -r" "Continue the newest session with this provider"
+        "claude-ask -p $2 --refresh" "List its models")
+      ;;
     effort)
       TOPIC_USAGE="claude-ask --effort=$2 [\"QUESTION\"]"
       TOPIC_EXAMPLES=("claude-ask -e $2 \"Review this design\"" "Ask one question at this level"
@@ -445,7 +601,12 @@ usage_topic() {
   # A model --refresh found, unless the word is another kind of value
   if [[ "${TOPIC[0]:-model}" == model ]]; then
     local -a MODEL_VALUES MODEL_TITLES MODEL_TEXTS
-    load_models
+    load_models groq
+    for i in "${!MODEL_VALUES[@]}"; do
+      if [[ "${MODEL_VALUES[i]}" != "$1" ]]; then continue; fi
+      TOPIC=(model "$1" "${MODEL_TITLES[i]:-On Groq}: ${MODEL_TEXTS[i]}" "A model on Groq, by its full name.")
+    done
+    load_models claude
     for i in "${!MODEL_VALUES[@]}"; do
       if [[ "${MODEL_VALUES[i]}" != "$1" || -z "${MODEL_TITLES[i]}" ]]; then continue; fi
       TOPIC=(model "$1" "${MODEL_TITLES[i]}${MODEL_TEXTS[i]:+: ${MODEL_TEXTS[i]}}"
@@ -458,6 +619,10 @@ usage_topic() {
     return 1
   fi
   topic_forms "${TOPIC[0]}" "${TOPIC[1]}"
+  if [[ "${TOPIC[0]}" == model && "${TOPIC[1]}" == */* ]]; then
+    TOPIC_USAGE="${TOPIC_USAGE/claude-ask/claude-ask --provider=groq}"
+    TOPIC_EXAMPLES=("${TOPIC_EXAMPLES[@]/#claude-ask /claude-ask -p groq }")
+  fi
   printf '%sclaude-ask %s%s - %s\n\n' "$H_NAME" "${TOPIC[1]}" "$H_OFF" "${TOPIC[2]}"
   printf '%sUsage:%s\n  %s\n\n%sDescription:%s\n' "$H_HEAD" "$H_OFF" "$TOPIC_USAGE" "$H_HEAD" "$H_OFF"
   help_wrap "  " 2 2 "${TOPIC[3]}"
@@ -544,20 +709,27 @@ values_of() {
   help_topics add_value
 }
 
-# load_models: MODEL_VALUES, MODEL_TITLES and MODEL_TEXTS from MODELS_FILE, or
-# without one the aliases, which have no title
+# load_models [PROVIDER]: MODEL_VALUES, MODEL_TITLES and MODEL_TEXTS from the models
+# file, or without one the names known here, which have no title
 load_models() {
-  local value title text
+  local value title text file provider="${1:-$PROVIDER}"
+  models_file file "$provider"
   MODEL_VALUES=() MODEL_TITLES=() MODEL_TEXTS=()
-  if [[ -r "$MODELS_FILE" ]]; then
-    while IFS=$'\t' read -r value title text; do
+  if [[ -r "$file" ]]; then
+    while IFS=$'\t' read -r value title text _; do
       if [[ -z "$value" ]]; then continue; fi
       MODEL_VALUES+=("$value")
       MODEL_TITLES+=("$title")
       MODEL_TEXTS+=("$text")
-    done < "$MODELS_FILE"
+    done < "$file"
   fi
   if ((${#MODEL_VALUES[@]})); then return 0; fi
+  if [[ "$provider" == groq ]]; then
+    MODEL_VALUES=("${GROQ_MODELS[@]}")
+    MODEL_TITLES=("${GROQ_MODELS[@]/*/}")
+    MODEL_TEXTS=("${GROQ_MODELS[@]/*/An open model from OpenAI}")
+    return 0
+  fi
   local VALUES_KIND
   local -a VALUES_OF VALUES_TEXT
   values_of model
@@ -586,15 +758,82 @@ print_models() {
   if ((title_width)); then
     echo "claude-ask: as of the last --refresh, which updates this list" >&2
   else
-    echo "claude-ask: only the aliases; claude-ask --refresh gets all of claude's models" >&2
+    if [[ "$PROVIDER" == groq ]]; then
+      echo "claude-ask: only two of them; claude-ask -p groq --refresh gets all of Groq's models" >&2
+    else
+      echo "claude-ask: only the aliases; claude-ask --refresh gets all of claude's models" >&2
+    fi
   fi
+}
+
+# save_models PROVIDER LINES
+save_models() {
+  local file tmp
+  models_file file "$1"
+  tmp="$file.tmp.$$"
+  if ! { mkdir -p "${file%/*}" && printf '%s\n' "$2" > "$tmp" && mv -f "$tmp" "$file"; } 2> /dev/null; then
+    rm -f "$tmp" 2> /dev/null || true
+    echo "claude-ask: could not save the models in $file" >&2
+    return 1
+  fi
+}
+
+# Groq's key as a curl config, for curl -K <(groq_auth): on curl's command line
+# anyone on the machine could read it
+groq_auth() { printf 'header = "Authorization: Bearer %s"\n' "$GROQ_API_KEY"; }
+
+# groq_ready: whether Groq can be asked; if not, says why
+groq_ready() {
+  if ! command -v curl > /dev/null 2>&1; then
+    echo "claude-ask: --provider=groq needs curl" >&2
+    return 1
+  fi
+  if [[ -z "${GROQ_API_KEY:-}" ]]; then
+    echo "claude-ask: --provider=groq needs an API key in GROQ_API_KEY (console.groq.com/keys)" >&2
+    return 1
+  fi
+  if [[ ! "$GROQ_API_KEY" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+    echo "claude-ask: GROQ_API_KEY has a character no key has (a space or a quote?)" >&2
+    return 1
+  fi
+}
+
+# refresh_groq_models [SECONDS]: save the models that take and give text, with their
+# prices in dollars a token (input, cached input, output; - when not known). Asking
+# for the list is free. The old one stays when that fails.
+refresh_groq_models() {
+  local reply="" found=""
+  reply=$(curl -s -m "${1:-60}" -K <(groq_auth) "$GROQ_URL/models") || true
+  found=$(jq -r 'def field: (. // "") | tostring | gsub("[[:cntrl:]]+"; " ") | if . == "" then "-" else . end;
+      def million: (tonumber * 100000000 | round) / 100 | "$\(.)";
+      .data[]? | select(.id | type == "string" and test("^[^[:space:][:cntrl:]]+$"))
+      | select((.input_modalities // ["text"] | index("text")) and (.output_modalities // ["text"] | index("text"))
+               and (.context_window // 0) >= 4096)
+      | [.id, (.name | field),
+         ("\(.context_window / 1000 | floor)k context"
+          + if .pricing.prompt and .pricing.completion
+            then ", \(.pricing.prompt | million) in and \(.pricing.completion | million) out per million tokens"
+            else "" end),
+         (.pricing.prompt | field), (.pricing.input_cache_read | field), (.pricing.completion | field)]
+      | join("\t")' <<< "$reply" 2> /dev/null | sort) || true
+  if [[ -z "$found" ]]; then
+    reply=$(jq -r '.error.message // empty' <<< "$reply" 2> /dev/null) || reply=""
+    echo "claude-ask: Groq gave no list of models${reply:+ ($reply)}; the saved one is unchanged" >&2
+    return 1
+  fi
+  save_models groq "$found"
 }
 
 # --refresh: save the models claude offers this account. It lists them in its
 # answer to the request a program using it starts with, which asks no model
 # anything. The old list stays when that fails.
 refresh_models() {
-  local tmp="$MODELS_FILE.tmp.$$" limit=() found=""
+  if [[ "$PROVIDER" == groq ]]; then
+    refresh_groq_models || return 1
+    print_models
+    return
+  fi
+  local limit=() found=""
   if command -v timeout > /dev/null 2>&1; then limit=(timeout 60); fi
   found=$("${limit[@]}" "$CLAUDE_BIN" -p --input-format stream-json --output-format stream-json --verbose \
     --strict-mcp-config --settings '{"disableAllHooks":true}' \
@@ -608,11 +847,7 @@ refresh_models() {
     echo "claude-ask: $CLAUDE_BIN gave no list of models; the saved one is unchanged" >&2
     return 1
   fi
-  if ! { mkdir -p "${MODELS_FILE%/*}" && printf '%s\n' "$found" > "$tmp" && mv -f "$tmp" "$MODELS_FILE"; }; then
-    rm -f "$tmp" 2> /dev/null || true
-    echo "claude-ask: could not save the models in $MODELS_FILE" >&2
-    return 1
-  fi
+  save_models claude "$found" || return 1
   print_models
 }
 
@@ -652,9 +887,17 @@ CLAUDE_ASK_COMPLETION
   printf '_claude_ask_options="%s"\n' "${BASH_OPTIONS# }"
   cat << 'CLAUDE_ASK_COMPLETION'
 
+# A setting of the config file
+_claude_ask_setting() {
+  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/claude-ask/config" 2> /dev/null | tail -n 1 | tr -d "\"'"
+}
+
 # Saved session names
 _claude_ask_sessions() {
-  local dir="${SESSION_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/claude-ask/sessions}" f name
+  local dir="${SESSION_DIR:-$(_claude_ask_setting session_dir)}" f name
+  if [[ -z "$dir" || "$dir" == default ]]; then dir="${XDG_DATA_HOME:-$HOME/.local/share}/claude-ask/sessions"; fi
+  dir="${dir/#~\//$HOME/}"
   for f in "$dir"/*.json; do
     [[ -e "$f" ]] || continue
     name="${f##*/}"
@@ -662,9 +905,28 @@ _claude_ask_sessions() {
   done
 }
 
+# Who answers: --provider on the line, else the default
+_claude_ask_provider() {
+  local i name="${CLAUDE_ASK_PROVIDER:-$(_claude_ask_setting provider)}"
+  for ((i = 1; i < COMP_CWORD; i++)); do
+    case "${COMP_WORDS[i]}" in
+      -p | --provider)
+        name="${COMP_WORDS[i + 1]}"
+        if [[ "$name" == "=" ]]; then name="${COMP_WORDS[i + 2]}"; fi
+        ;;
+      --provider=*) name="${COMP_WORDS[i]#*=}" ;;
+    esac
+  done
+  printf '%s' "$name"
+}
+
 # The models claude-ask --refresh found, else the ones given
 _claude_ask_models() {
   local file="${XDG_CACHE_HOME:-$HOME/.cache}/claude-ask/models.tsv"
+  if [[ "$(_claude_ask_provider)" == groq ]]; then
+    file="${file%.tsv}-groq.tsv"
+    set -- @GROQ_MODELS@
+  fi
   if [[ -s "$file" ]]; then cut -f1 "$file"; else printf '%s\n' "$@"; fi
 }
 
@@ -806,9 +1068,29 @@ print_zsh_completion() {
 # zsh completion for claude-ask: source <(claude-ask --completions zsh), or save
 # it as _claude-ask in a directory on fpath
 
+# A setting of the config file
+_claude-ask_setting() {
+  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*\$/\1/p" \
+    ${XDG_CONFIG_HOME:-$HOME/.config}/claude-ask/config 2>/dev/null | tail -n 1 | tr -d "\"'"
+}
+
+# Who answers: --provider on the line, else the default
+_claude-ask_who() {
+  local name=${CLAUDE_ASK_PROVIDER:-$(_claude-ask_setting provider)} i
+  for ((i = 2; i < CURRENT; i++)); do
+    case $words[i] in
+      -p|--provider) name=$words[i+1] ;;
+      --provider=*) name=${words[i]#*=} ;;
+    esac
+  done
+  print -r -- $name
+}
+
 # Saved session names, newest first, as --history numbers them
 _claude-ask_sessions() {
-  local dir=${SESSION_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/claude-ask/sessions}
+  local dir=${SESSION_DIR:-$(_claude-ask_setting session_dir)}
+  if [[ -z $dir || $dir == default ]]; then dir=${XDG_DATA_HOME:-$HOME/.local/share}/claude-ask/sessions; fi
+  dir=${dir/#\~\//$HOME/}
   local -a files names
   files=( $dir/*.json(N.om) )
   names=( ${${files:t}%.json} )
@@ -828,6 +1110,10 @@ CLAUDE_ASK_COMPLETION
   # What claude-ask --refresh found, when it has been run
   local file=${XDG_CACHE_HOME:-$HOME/.cache}/claude-ask/models.tsv line
   local -a parts
+  if [[ $(_claude-ask_who) == groq ]]; then
+    file=${file%.tsv}-groq.tsv
+    values=( @GROQ_MODELS@ )
+  fi
   if [[ -s $file ]]; then
     values=()
     for line in ${(f)"$(<$file)"}; do
@@ -888,10 +1174,36 @@ print_fish_completion() {
 # fish completion for claude-ask: claude-ask --completions fish | source, or save
 # it as ${XDG_CONFIG_HOME:-~/.config}/fish/completions/claude-ask.fish
 
+# A setting of the config file
+function __claude_ask_setting
+    set -l file $XDG_CONFIG_HOME
+    test -n "$file"; or set file $HOME/.config
+    set file $file/claude-ask/config
+    test -r "$file"; or return 0
+    string match -r -g "^\s*$argv[1]\s*=\s*(.*\S)" <$file | tail -n 1 | string trim -c "\"'"
+end
+
+# Who answers: --provider on the line, else the default
+function __claude_ask_who
+    set -l name $CLAUDE_ASK_PROVIDER
+    test -n "$name"; or set name (__claude_ask_setting provider)
+    set -l previous ""
+    for word in (commandline -opc)
+        if contains -- "$previous" -p --provider
+            set name $word
+        else if string match -q -- '--provider=*' $word
+            set name (string replace -- '--provider=' '' $word)
+        end
+        set previous $word
+    end
+    echo $name
+end
+
 # Saved session names, newest first, as --history numbers them
 function __claude_ask_sessions
     set -l dir $SESSION_DIR
-    if test -z "$dir"
+    test -n "$dir"; or set dir (__claude_ask_setting session_dir | string replace -r '^~/' "$HOME/")
+    if test -z "$dir" -o "$dir" = default
         set -l data $XDG_DATA_HOME
         test -n "$data"; or set data $HOME/.local/share
         set dir $data/claude-ask/sessions
@@ -908,11 +1220,20 @@ CLAUDE_ASK_COMPLETION
     # What claude-ask --refresh found, when it has been run
     set -l file $XDG_CACHE_HOME
     test -n "$file"; or set file $HOME/.cache
-    set file $file/claude-ask/models.tsv
+    set -l who (__claude_ask_who)
+    if test "$who" = groq
+        set file $file/claude-ask/models-groq.tsv
+    else
+        set file $file/claude-ask/models.tsv
+    end
     if test -s "$file"
-        while read -l -d \t value title text
+        while read -l -d \t value title text rest
             printf '%s\t%s: %s\n' $value $title "$text"
         end < $file
+        return
+    end
+    if test "$who" = groq
+        printf '%s\n' @GROQ_MODELS@
         return
     end
 CLAUDE_ASK_COMPLETION
@@ -929,15 +1250,17 @@ CLAUDE_ASK_COMPLETION
 }
 
 print_completions() {
+  local script=""
   case "$1" in
-    bash) print_bash_completion ;;
-    zsh) print_zsh_completion ;;
-    fish) print_fish_completion ;;
+    bash) script=$(print_bash_completion) ;;
+    zsh) script=$(print_zsh_completion) ;;
+    fish) script=$(print_fish_completion) ;;
     *)
       echo "Error: --completions takes bash, zsh or fish" >&2
       exit 1
       ;;
   esac
+  printf '%s\n' "${script//@GROQ_MODELS@/${GROQ_MODELS[*]}}"
 }
 
 # is_theme NAME: whether NAME is one of THEMES
@@ -948,7 +1271,7 @@ is_theme() {
 POSITIONAL=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --theme=* | --effort=* | --model=* | --pager=* | --session=* | --search=* | --delete=* | --prune=* | --claude-arg=* | --completions=* | --help=*)
+    --theme=* | --provider=* | --effort=* | --model=* | --pager=* | --session=* | --search=* | --delete=* | --prune=* | --claude-arg=* | --completions=* | --help=*)
       set -- "${1%%=*}" "${1#*=}" "${@:2}"
       continue
       ;;
@@ -962,6 +1285,15 @@ while [[ $# -gt 0 ]]; do
         echo "Error: --theme must be one of: ${THEMES[*]}" >&2
         exit 1
       fi
+      shift 2
+      ;;
+    -p | --provider)
+      if [[ $# -lt 2 || " ${PROVIDERS[*]} " != *" $2 "* || -z "$2" ]]; then
+        echo "Error: $1 must be one of: ${PROVIDERS[*]}" >&2
+        exit 1
+      fi
+      PROVIDER="$2"
+      PROVIDER_GIVEN=1
       shift 2
       ;;
     -e | --effort)
@@ -984,6 +1316,7 @@ while [[ $# -gt 0 ]]; do
         exit 1
       fi
       MODEL="$2"
+      MODEL_GIVEN=1
       shift 2
       ;;
     -y | --yank)
@@ -1027,6 +1360,7 @@ while [[ $# -gt 0 ]]; do
       fi
       PAGER_CMD="$2"
       PAGER_IS_DEFAULT=0
+      USE_PAGER=1
       shift 2
       ;;
     --no-pager)
@@ -1207,23 +1541,48 @@ if [[ -n "$DEBUG_LOG" ]]; then
   mkdir -p "$(dirname "$DEBUG_LOG")"
 fi
 
-# Checked after parsing so a bad CLAUDE_ASK_EFFORT is caught too
-if [[ -n "$EFFORT" && ! "$EFFORT" =~ $EFFORT_RE ]]; then
-  echo "Error: effort must be one of: $EFFORT_LEVELS" >&2
+if ((${#CONFIG_WARNINGS[@]})); then printf 'claude-ask: %s\n' "${CONFIG_WARNINGS[@]}" >&2; fi
+if ((${#CONFIG_ERRORS[@]})); then
+  printf 'Error: %s\n' "${CONFIG_ERRORS[@]}" >&2
+  exit 1
+fi
+if [[ " ${PROVIDERS[*]} " != *" $PROVIDER "* ]]; then
+  echo "Error: CLAUDE_ASK_PROVIDER must be one of: ${PROVIDERS[*]}" >&2
   exit 1
 fi
 
+# Checked after parsing so a bad CLAUDE_ASK_EFFORT is caught too. With -r the
+# session can have another provider, so resume_session checks it.
+if [[ "$EFFORT" == default ]]; then EFFORT=""; fi
+provider_defaults
+check_effort() {
+  local levels
+  if [[ -z "$EFFORT" ]] || effort_ok "$EFFORT"; then return 0; fi
+  effort_levels levels
+  echo "Error: effort must be one of: $levels" >&2
+  return 1
+}
+if ((!RESUME)); then check_effort || exit 1; fi
+
 # The words for claude's command line: CLAUDE_ASK_ARGS, split with its shell
-# quoting (xargs, so nothing in it runs), then each --claude-arg. What
+# quoting (xargs, so nothing in it runs), or else the claude_args setting, then each
+# --claude-arg. What
 # claude-ask itself sets or reads the output of cannot be given here.
 CLAUDE_ARGS=()
-if [[ "${CLAUDE_ASK_ARGS:-}" =~ [^[:space:]] ]]; then
-  if ! xargs printf '%s\0' <<< "$CLAUDE_ASK_ARGS" > /dev/null 2>&1; then
-    echo "Error: CLAUDE_ASK_ARGS has unmatched quotes" >&2
+CLAUDE_ARGS_FIXED=1 # they win over a resumed session's; the config file's do not
+_words="${CLAUDE_ASK_ARGS:-}" _from=CLAUDE_ASK_ARGS
+if [[ ! "$_words" =~ [^[:space:]] ]]; then
+  _words="${CONF[claude_args]}" _from=claude_args
+  if ((${#CLAUDE_CLI_ARGS[@]} == 0)); then CLAUDE_ARGS_FIXED=0; fi
+fi
+if [[ "$_words" =~ [^[:space:]] ]]; then
+  if ! xargs printf '%s\0' <<< "$_words" > /dev/null 2>&1; then
+    echo "Error: $_from has unmatched quotes" >&2
     exit 1
   fi
-  mapfile -d '' -t CLAUDE_ARGS < <(xargs printf '%s\0' <<< "$CLAUDE_ASK_ARGS")
+  mapfile -d '' -t CLAUDE_ARGS < <(xargs printf '%s\0' <<< "$_words")
 fi
+unset _words _from
 CLAUDE_ARGS+=("${CLAUDE_CLI_ARGS[@]}")
 for _word in "${CLAUDE_ARGS[@]}"; do
   case "${_word%%=*}" in
@@ -1267,7 +1626,7 @@ require_cmds() {
 require_cmds jq
 
 if ((REFRESH)); then
-  require_cmds "$CLAUDE_BIN"
+  if [[ "$PROVIDER" == groq ]]; then groq_ready || exit 1; else require_cmds "$CLAUDE_BIN"; fi
   refresh_models || exit 1
   exit 0
 fi
@@ -1414,7 +1773,7 @@ SEP_POWERLINE=$'\ue0b0'    #
 
 # How many colors the terminal shows: CLAUDE_ASK_COLORS, else what COLORTERM and
 # TERM say. Over ssh COLORTERM is often not passed on, which only means 256.
-COLOR_DEPTH="${CLAUDE_ASK_COLORS:-}"
+COLOR_DEPTH="${CLAUDE_ASK_COLORS:-${CONF[colors]/#auto/}}"
 if [[ -n "${NO_COLOR:-}" ]]; then
   COLOR_DEPTH=none
 elif [[ -z "$COLOR_DEPTH" && "${TERM:-}" == dumb && -z "${CLAUDE_ASK_FORCE_TTY:-}" ]]; then
@@ -1643,6 +2002,7 @@ read_effort_used() {
   local files=() level=""
   EFFORT_USED=""
   EFFORT_USED_FOR="$EFFORT/$MODEL"
+  if [[ "$PROVIDER" != claude ]]; then return 0; fi
   local id="${session_id:-$CONV_SESSION_ID}"
   [[ "$id" =~ ^[A-Za-z0-9_-]+$ ]] || return 0
   files=("${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$id.jsonl")
@@ -1650,7 +2010,7 @@ read_effort_used() {
   # From the end, since a long conversation's file is large
   level=$(tac -- "${files[0]}" 2> /dev/null | grep -m 5 '"type":"assistant"' \
     | jq -nr 'first(inputs | select(.type == "assistant" and .isSidechain != true) | .effort | strings)' 2> /dev/null) || true
-  if [[ "$level" =~ $EFFORT_RE ]]; then EFFORT_USED="$level"; fi
+  if effort_ok "$level"; then EFFORT_USED="$level"; fi
 }
 
 # OUT: the effort for the status bar: the one claude used, once an answer with
@@ -1777,12 +2137,13 @@ format_duration() {
   fi
 }
 
-# OUT USD: $0.0950; empty for none
+# OUT USD: $0.0950, or $0.000031 when four decimals would show nothing; empty for none
 format_cost() {
   if [[ -z "$2" ]]; then
     printf -v "$1" '%s' ""
   else
     printf -v "$1" '$%.4f' "$2"
+    if [[ "${!1}" == *0.0000 && "$2" == *[1-9]* ]]; then printf -v "$1" '$%.6f' "$2"; fi
   fi
 }
 
@@ -1859,6 +2220,11 @@ render_stream_info() {
 # shortened to the family; anything else is kept, without a "[...]" suffix.
 short_model_name() {
   local m="${1%%\[*}" id
+  # Groq's are saved as groq/MAKER/MODEL
+  if [[ "$m" == groq/* ]]; then
+    printf 'groq/%s' "${m##*/}"
+    return
+  fi
   id="${m,,}"
   if [[ "$id" == *claude-* ]]; then id="claude-${id#*claude-}"; fi
   if [[ "$id" =~ ^claude-([a-z]+)-([0-9]+)(-([0-9]{1,2}))?(-[0-9]{8})?$ ]]; then
@@ -2242,7 +2608,8 @@ extract_code_blocks() {
 # clip.exe (WSL).
 # Returns 1 when there is none.
 clipboard_cmd() {
-  CLIP_CMD="${CLAUDE_ASK_CLIPBOARD:-}"
+  CLIP_CMD="${CLAUDE_ASK_CLIPBOARD:-${CONF[clipboard]}}"
+  if [[ "$CLIP_CMD" == auto ]]; then CLIP_CMD=""; fi
   if [[ -z "$CLIP_CMD" ]]; then
     if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v wl-copy > /dev/null 2>&1; then
       CLIP_CMD="wl-copy"
@@ -2372,6 +2739,18 @@ newest_session_file() {
   printf '%s' "${SESSION_FILES[0]:-}"
 }
 
+# newest_session_of PROVIDER: its newest session file, or nothing
+newest_session_of() {
+  local f
+  session_files
+  for f in "${SESSION_FILES[@]}"; do
+    if [[ "$(jq -r '.provider // "claude"' "$f" 2> /dev/null)" == "$1" ]]; then
+      printf '%s' "$f"
+      return 0
+    fi
+  done
+}
+
 # shell_command OUT WORD...: the words as one command line for any shell
 shell_command() {
   local _out="$1" _word _line=""
@@ -2392,10 +2771,10 @@ split_direction() {
 # ---------------------------------------------------------------------------
 # Tab completion at the chat prompt
 # ---------------------------------------------------------------------------
-CHAT_COMMANDS=(/help /effort /model /theme /yank /retry /status /new /editor /exit /quit)
+CHAT_COMMANDS=(/help /provider /effort /model /theme /yank /retry /status /new /editor /exit /quit)
 
 # chat_complete LINE POINT: what Tab does with the cursor at POINT in LINE.
-# A /command name before the cursor, or the argument of /effort, /model,
+# A /command name before the cursor, or the argument of /provider, /effort, /model,
 # /theme or /yank, is completed: one match in full (and a space), several
 # as far as they agree. COMPLETE_LINE and COMPLETE_POINT are the line and
 # cursor after it; COMPLETE_LIST holds the matches when Tab cannot extend
@@ -2409,10 +2788,15 @@ chat_complete() {
   if [[ "$before" =~ ^/[a-z]*$ ]]; then
     word="$before"
     cands=("${CHAT_COMMANDS[@]}")
-  elif [[ "$before" =~ ^(/[a-z]+)[[:space:]]+([a-z0-9.-]*)$ ]]; then
+  elif [[ "$before" =~ ^(/[a-z]+)[[:space:]]+([a-z0-9./-]*)$ ]]; then
     word="${BASH_REMATCH[2]}"
     case "${BASH_REMATCH[1]}" in
-      /effort) IFS=" " read -ra cands <<< "${EFFORT_LEVELS//,/} default" ;;
+      /provider) cands=("${PROVIDERS[@]}") ;;
+      /effort)
+        local levels
+        effort_levels levels
+        IFS=" " read -ra cands <<< "${levels//,/} default"
+        ;;
       /model)
         local -a MODEL_VALUES MODEL_TITLES MODEL_TEXTS
         load_models
@@ -2567,6 +2951,7 @@ SESSION_JQ="${SESSION_TURNS_JQ}"'
   # Parenthesized: jq 1.7 binds "as" tighter than "+" (1.8 does not)
   | ($earlier + [$turn]) as $turns
   | {
+      provider: $provider,
       session_id: ($init.session_id // $sys.session_id // $p.session_id // null),
       model: ($init.model // $p.model // null),
       effort: ($turns | last | .effort),
@@ -2615,7 +3000,7 @@ new_session_name() {
 # effort and model_option, and the model claude reported as model.
 save_session() {
   local raw="$1" question="$2" file="${3:-}" name prev tmp args_json="[]"
-  if ((${#CLAUDE_ARGS[@]})); then
+  if [[ "$PROVIDER" == claude ]] && ((${#CLAUDE_ARGS[@]})); then
     # A word each with --arg: jq 1.6 cuts raw input at a NUL
     local word i=0 names="" arg_opts=()
     for word in "${CLAUDE_ARGS[@]}"; do
@@ -2640,7 +3025,9 @@ save_session() {
   # the tools claude runs should keep the user's umask
   if (
     umask 077
-    jq -nR --arg question "$question" --arg name "$name" --slurpfile prev "$prev" \
+    # The question through a file: one argument can only be 128 KB
+    jq -nR --rawfile question <(printf '%s' "$question") --arg name "$name" --slurpfile prev "$prev" \
+      --arg provider "$PROVIDER" \
       --arg effort "${EFFORT:-}" --arg model_option "${MODEL:-}" \
       --argjson claude_args "$args_json" \
       "$SESSION_JQ" "$raw" > "$tmp"
@@ -2993,10 +3380,10 @@ format_age() {
   fi
 }
 
-# --history's fields, five NUL-terminated ones per session file: the file,
+# --history's fields, six NUL-terminated ones per session file: the file,
 # its last timestamp in epoch seconds ("" when missing or not ISO 8601 that
 # jq reads the same way on GNU and BSD), the first question, the answer
-# lines over all turns and the number of turns
+# lines over all turns, the number of turns and the provider
 # shellcheck disable=SC2016 # jq program
 HISTORY_JQ="${SESSION_TURNS_JQ}"'
   inputs
@@ -3005,23 +3392,24 @@ HISTORY_JQ="${SESSION_TURNS_JQ}"'
      (.timestamp // "" | try fromdateiso8601 catch ""),
      ($t[0].question // ""),
      ($t | map(.answer // "" | split("\n") | length) | add // 0),
-     ($t | length)]
+     ($t | length),
+     (.provider // "claude")]
   | map(tostring | clean + "\u0000") | add'
 
 # history_records FILE...: set HISTORY_RECORDS to the files' fields, with
 # one jq for all of them. jq stops at a file that is not JSON, so when the
-# fields do not come out as five per file each file is read on its own, and
+# fields do not come out as six per file each file is read on its own, and
 # one that cannot be read keeps just its name.
 history_records() {
   local f one=()
   HISTORY_RECORDS=()
   mapfile -d '' -t HISTORY_RECORDS < <(jq -n -j "$HISTORY_JQ" "$@" 2> /dev/null)
-  ((${#HISTORY_RECORDS[@]} == 5 * $#)) && return 0
+  ((${#HISTORY_RECORDS[@]} == 6 * $#)) && return 0
   debug_log "history: one jq for $# files gave ${#HISTORY_RECORDS[@]} fields, reading each file"
   HISTORY_RECORDS=()
   for f in "$@"; do
     mapfile -d '' -t one < <(jq -n -j "$HISTORY_JQ" "$f" 2> /dev/null)
-    if ((${#one[@]} != 5)); then one=("$f" "" "" 0 1); fi
+    if ((${#one[@]} != 6)); then one=("$f" "" "" 0 1 claude); fi
     HISTORY_RECORDS+=("${one[@]}")
   done
 }
@@ -3118,6 +3506,13 @@ show_history() {
   if ((OUT_TTY)) || [[ -n "${CLAUDE_ASK_COLUMNS:-}" ]]; then read_term_cols; fi
   if ((TERM_COLS > 0)); then
     room=$((TERM_COLS - idx_width - 3 - 13 - 3 - name_width - 3 - 12))
+    # " groq" after the size
+    for ((i = 5; i < ${#HISTORY_RECORDS[@]}; i += 6)); do
+      if [[ "${HISTORY_RECORDS[i]}" != claude ]]; then
+        room=$((room - 5))
+        break
+      fi
+    done
     if ((room < 16)); then
       room=$((room + name_width + 3))
       name_width=0
@@ -3126,7 +3521,7 @@ show_history() {
     if ((room < q_width)); then q_width=$room; fi
   fi
   printf -v now '%(%s)T' -1
-  for ((i = 0; i + 4 < ${#HISTORY_RECORDS[@]}; i += 5)); do
+  for ((i = 0; i + 5 < ${#HISTORY_RECORDS[@]}; i += 6)); do
     if [[ -n "$SEARCH_TEXT" && -z "${found[${HISTORY_RECORDS[i]}]:-}" ]]; then
       idx=$((idx + 1))
       continue
@@ -3152,6 +3547,7 @@ show_history() {
 
     size="${answer_lines}L"
     if [[ "$turn_count" -gt 1 ]]; then size+=" ${turn_count}T"; fi
+    if [[ "${HISTORY_RECORDS[i + 5]}" != claude ]]; then size+=" ${HISTORY_RECORDS[i + 5]}"; fi
     printf '%*d | %-13s | %s%s | %s\n' "$idx_width" "$idx" "$time_ago" "$disp_name" "$disp_q" "$size"
 
     ((idx++))
@@ -3270,7 +3666,7 @@ prune_sessions() {
   if ((${#SESSION_FILES[@]} > 0)); then
     history_records "${SESSION_FILES[@]}"
     printf -v now '%(%s)T' -1
-    for ((i = 0; i + 4 < ${#HISTORY_RECORDS[@]}; i += 5)); do
+    for ((i = 0; i + 5 < ${#HISTORY_RECORDS[@]}; i += 6)); do
       if [[ "${HISTORY_RECORDS[i + 1]}" =~ ^[0-9]+$ ]] && ((now - HISTORY_RECORDS[i + 1] > seconds)); then
         old+=("${HISTORY_RECORDS[i]}")
       fi
@@ -3427,13 +3823,14 @@ start_usage_log() {
 # interrupted) to the log, once; SESSION_FILE when its turn was saved. Called in a
 # trap too, so it always returns 0.
 log_usage() {
-  local state="$1" saved="${2:-/dev/null}" ms="$REQUEST_MS" entry level
+  local state="$1" saved="${2:-/dev/null}" ms="$REQUEST_MS" entry level model_id="$MODEL"
+  if [[ "$PROVIDER" == groq ]]; then model_id="groq/$MODEL"; fi
   if [[ -z "$REQUEST_START" ]]; then return 0; fi
   if [[ -z "$ms" ]]; then ms=$(((${EPOCHREALTIME/[.,]/} - REQUEST_START) / 1000)); fi
   if [[ "$state" != ok && -z "$EFFORT" ]]; then read_effort_used; fi
   shown_effort level
   entry=$(jq -nRc --slurpfile saved "$saved" --argjson start "$((REQUEST_START / 1000000))" \
-    --arg status "$state" --arg model "$MODEL" --arg effort "$level" --argjson ms "$ms" \
+    --arg status "$state" --arg model "$model_id" --arg effort "$level" --argjson ms "$ms" \
     --arg id "$CONV_SESSION_ID" "$USAGE_REQUEST_JQ" "$RAW_JSON" 2> /dev/null) || entry=""
   REQUEST_START=""
   if [[ -z "$entry" ]] || ! (
@@ -3468,7 +3865,7 @@ USAGE_TABLE_JQ='
 
 # show_usage LIMIT: --usage, a table of the newest requests and one of totals
 show_usage() {
-  local rows=() i first model level state used_in used_out took cost line totals=0
+  local rows=() i first model level state used_in used_out took cost line totals=0 width=14
   local -A names=()
   start_usage_log
   if [[ -s "$USAGE_LOG" ]]; then
@@ -3478,16 +3875,23 @@ show_usage() {
     echo "No usage recorded yet." >&2
     return 1
   fi
-  printf '%-16s  %-14s  %-6s  %7s  %7s  %8s  %9s\n' Time Model Effort Input Output Took Cost
+  for ((i = 1; i < ${#rows[@]}; i += 8)); do
+    model="${rows[i]}"
+    if [[ -z "$model" || -n "${names[$model]:-}" ]]; then continue; fi
+    names[$model]=$(short_model_name "$model")
+    # Groq's names are longer than claude's
+    if [[ "$model" == groq/* ]] && ((${#names[$model]} > width)); then width=${#names[$model]}; fi
+  done
+  if ((width > 24)); then width=24; fi
+  printf "%-16s  %-${width}s  %-6s  %7s  %7s  %8s  %9s\n" Time Model Effort Input Output Took Cost
   for ((i = 0; i + 7 < ${#rows[@]}; i += 8)); do
     first="${rows[i]}" model="${rows[i + 1]}" level="${rows[i + 2]}" state="${rows[i + 3]}"
     if [[ -z "$model" ]]; then
       totals=1
-      printf '\n%-16s  %-14s  %-6s  %7s  %7s  %8s  %9s\n' Requests Model Effort Input Output Took Cost
+      printf "\n%-16s  %-${width}s  %-6s  %7s  %7s  %8s  %9s\n" Requests Model Effort Input Output Took Cost
       continue
     fi
-    if [[ -z "${names[$model]:-}" ]]; then names[$model]=$(short_model_name "$model"); fi
-    fit_column model "${names[$model]}" 14
+    fit_column model "${names[$model]}" "$width"
     if ((!totals)) && [[ -n "$first" ]]; then printf -v first '%(%Y-%m-%d %H:%M)T' "$first"; fi
     format_tokens used_in "${rows[i + 4]}"
     format_tokens used_out "${rows[i + 5]}"
@@ -3896,6 +4300,129 @@ RETRYING=0
 LAST_MODEL=""
 LAST_MODEL_FOR=""
 
+# ---------------------------------------------------------------------------
+# Groq: its chat completions stream, translated to the events claude sends, so
+# everything after the request is the same for both
+# ---------------------------------------------------------------------------
+
+# Reads curl's output: server-sent events ("data: {...}"), or for a refused
+# request one JSON body, then the line curl's -w adds (":HTTP EXIT MESSAGE").
+# Groq keeps no conversation and reports no cost: $session is the id of the one
+# this goes on with, $before the running totals of its last turn, and $prices the
+# dollars per token (input, cached input, output) or null.
+# shellcheck disable=SC2016 # jq program
+GROQ_STREAM_JQ='
+  def say($event): .out += [$event];
+  def partial($event): say({type: "stream_event", event: $event});
+  def session: if $session != "" then $session else .id end;
+  def usage_now: if .usage == null then null else
+      (.usage.prompt_tokens_details.cached_tokens // 0) as $cached
+      | {input_tokens: ((.usage.prompt_tokens // 0) - $cached), cache_read_input_tokens: $cached,
+         output_tokens: (.usage.completion_tokens // 0)} end;
+  def cost: usage_now as $u | if $u == null or $prices == null then null else
+      $u.input_tokens * $prices[0] + $u.cache_read_input_tokens * $prices[1] + $u.output_tokens * $prices[2] end;
+  def whole_message: say({type: "assistant", session_id: session, uuid: .id, message:
+      ({id: .id, role: "assistant", content:
+         ((if .thinking != "" then [{type: "thinking", thinking: .thinking}] else [] end)
+          + (if .text != "" then [{type: "text", text: .text}] else [] end))}
+       + (usage_now | if . == null then {} else {usage: .} end))});
+  def result($error): say({type: "result", is_error: ($error != null), result: ($error // .text),
+      stop_reason: .finish, session_id: session, duration_ms: ((now - $began) * 1000 | round),
+      duration_api_ms: (($before.duration_api_ms // 0) + ((.usage.total_time // 0) * 1000 | round)),
+      total_cost_usd: (cost | if . == null then null else . + ($before.cost_usd // 0) end),
+      usage: usage_now});
+  def failed($message; $code):
+    (if $message | test("reasoning_effort. is not supported") then " (-e default sends none)"
+     elif .http == 413 or ($message | test("reduce the length|context.length")) then " (/new starts without the earlier turns)"
+     else "" end) as $hint
+    | .failed = true
+    | if .id == null and $code == "model_not_found" then
+        say({type: "assistant", error: $code, message: {content: [{type: "text", text: "Groq: \($message)"}]}})
+      elif .text != "" then whole_message else . end
+    | result("Groq: \($message)\($hint)");
+  def chunk:
+    (if .id == null then
+       .id = (.data.id // "groq-\(now | floor)")
+       | say({type: "system", subtype: "init", model: "groq/\($model)", session_id: session, cwd: $cwd})
+       | partial({type: "message_start", message: {id: .id}})
+     else . end)
+    | (.data.choices[0]? // {}) as $c
+    | ($c.delta.reasoning // "") as $thought | ($c.delta.content // "") as $words
+    | (if $thought != "" then
+         (if .thinking == "" then partial({type: "content_block_start", content_block: {type: "thinking"}}) else . end)
+         | .thinking += $thought
+       else . end)
+    | (if $words != "" then
+         .text += $words | partial({type: "content_block_delta", delta: {type: "text_delta", text: $words}})
+       else . end)
+    | .finish = ($c.finish_reason // .finish)
+    | .usage = (.data.usage // .data.x_groq.usage // .usage);
+  foreach (inputs, null) as $line
+    ({id: null, text: "", thinking: "", usage: null, finish: null, failed: false, body: "", http: 0, curl: "", out: []};
+     .out = []
+     | if .failed then .
+       elif $line == null then
+         if .finish != null then partial({type: "message_stop"}) | whole_message | result(null)
+         else
+           ([.body | fromjson? | objects | .error | objects] | first // {}) as $error
+           | (if .curl != "" then .curl elif .http >= 300 then "HTTP \(.http)" else "the answer broke off" end) as $why
+           | failed($error.message // $why; $error.code // "")
+         end
+       elif $line | startswith("data:") then
+         ([$line[5:] | fromjson? | objects] | first) as $data
+         | if $data == null then . # [DONE]
+           elif $data.error then failed($data.error.message // "unknown error"; $data.error.code // "")
+           else .data = $data | chunk end
+       elif $line | startswith("curl ") then
+         ($line | capture("^curl (?<http>[0-9]+) (?<exit>[0-9]+) ?(?<why>.*)$")) as $end
+         | .http = ($end.http | tonumber)
+         | if $end.exit != "0" then .curl = (if $end.why == "" then "curl failed (\($end.exit))" else $end.why end) else . end
+       else .body += $line + "\n" end;
+     .out[])'
+
+# The request: the conversation so far, its answered turns only (an interrupted or
+# failed one is left out, so /retry needs nothing more), and the question
+# shellcheck disable=SC2016 # jq program
+GROQ_REQUEST_JQ="$CONV_ANSWER_JQ"'
+  {model: $model, stream: true, stream_options: {include_usage: true},
+   messages: ([$saved[0] // {} | answered[]
+               | {role: "user", content: .question}, {role: "assistant", content: .answer}]
+              + [{role: "user", content: $question}])}
+  + (if $effort == "" then {} else {reasoning_effort: $effort} end)
+  # Or its thinking comes inside the answer
+  + (if $model | startswith("qwen/") then {reasoning_format: "parsed"} else {} end)'
+
+# groq_prepare QUESTION: write the request and look up the model's prices. The list
+# they are in is fetched when there is none, or it is a month old; without a price
+# the answer just has no cost.
+groq_prepare() {
+  local file saved="${CONV_FILE:-/dev/null}"
+  models_file file groq
+  if [[ ! -s "$file" || -n "$(find "$file" -mtime +30 2> /dev/null)" ]]; then
+    refresh_groq_models 10 2> /dev/null || debug_log "no list of groq models"
+  fi
+  GROQ_PRICES=$(jq -Rn -c --arg model "$MODEL" '[inputs | split("\t") | select(.[0] == $model)][0]
+    | [.[3:6][]? | tonumber? // null] | if length == 3 and .[0] != null and .[2] != null then .[1] //= .[0] else null end' \
+    "$file" 2> /dev/null) || GROQ_PRICES=null
+  GROQ_BEFORE=$(jq -c '.turns[-1].totals // {}' "$saved" 2> /dev/null) || GROQ_BEFORE=""
+  jq -n -c --rawfile question <(printf '%s' "$1") --slurpfile saved "$saved" --arg model "$MODEL" \
+    --arg effort "$EFFORT" "$GROQ_REQUEST_JQ" > "$RUN_DIR/request.json"
+}
+
+# groq_stream: send the request and print the events. In the background with a trap,
+# so stopping this stops curl at once, not at its next write.
+# shellcheck disable=SC2016 # jq program
+groq_stream() {
+  trap 'kill $(jobs -p) 2> /dev/null; exit 143' TERM
+  curl -sN --connect-timeout 20 --speed-limit 1 --speed-time 120 -K <(groq_auth) \
+    -H 'Content-Type: application/json' --data-binary "@$RUN_DIR/request.json" \
+    -w '\ncurl %{http_code} %{exitcode} %{errormsg}\n' "$GROQ_URL/chat/completions" 2> /dev/null \
+    | jq -nR -c --unbuffered --arg model "$MODEL" --arg session "$CONV_SESSION_ID" --arg cwd "$PWD" \
+      --argjson prices "${GROQ_PRICES:-null}" --argjson before "${GROQ_BEFORE:-{\}}" \
+      --argjson began "${EPOCHREALTIME/,/.}" "$GROQ_STREAM_JQ" 2> "$CLAUDE_STDERR" &
+  wait "$!"
+}
+
 # ask_once QUESTION: stream one answer, continuing the conversation when
 # there is one, and save the turn. Returns 0, 1 when claude failed, or 130
 # when the answer was interrupted (chat mode only).
@@ -3916,6 +4443,7 @@ ask_once() {
   if [[ -n "$EFFORT" ]]; then claude_args+=(--effort "$EFFORT"); fi
   if [[ -n "$MODEL" ]]; then claude_args+=(--model "$MODEL"); fi
   claude_args+=("${CLAUDE_ARGS[@]}")
+  if [[ "$PROVIDER" == groq ]]; then groq_prepare "$q"; fi
 
   start_usage_log
   ANSWER_STREAMED=1
@@ -3935,13 +4463,17 @@ ask_once() {
   # claude runs on its own fd so its exit status can be collected afterwards.
   # The question goes in on stdin, so one starting with "-" is never read as
   # an option (and it stays out of the process list).
-  debug_log "asking: resume=${CONV_SESSION_ID:-none} effort=${EFFORT:-default} model=${MODEL:-default} question_len=${#q}"
+  debug_log "asking: provider=$PROVIDER resume=${CONV_SESSION_ID:-none} effort=${EFFORT:-default} model=${MODEL:-default} question_len=${#q}"
   REQUEST_MS=""
   REQUEST_START="${EPOCHREALTIME/[.,]/}"
-  exec {CLAUDE_FD}< <(
-    restore_locale
-    "$CLAUDE_BIN" "${claude_args[@]}" <<< "$q" 2> "$CLAUDE_STDERR"
-  )
+  if [[ "$PROVIDER" == groq ]]; then
+    exec {CLAUDE_FD}< <(groq_stream)
+  else
+    exec {CLAUDE_FD}< <(
+      restore_locale
+      "$CLAUDE_BIN" "${claude_args[@]}" <<< "$q" 2> "$CLAUDE_STDERR"
+    )
+  fi
   CLAUDE_PID=$!
 
   # A Ctrl-C interrupts the read; on_interrupt has already stopped claude
@@ -3993,7 +4525,15 @@ ask_once() {
     MODEL_RESTORED=0
     show_final_status_bar
     printf 'claude-ask: %s\n' "$stream_error" >&2
-    printf 'claude-ask: model %s not found; back to %s\n' "${bad_model:-?}" "${MODEL:-the default model}" >&2
+    if [[ "$PROVIDER" == groq && -z "$MODEL" ]]; then
+      MODEL="${CONF[model_groq]/#default/$GROQ_MODEL}"
+    fi
+    if [[ "$MODEL" == "$bad_model" ]]; then
+      echo "claude-ask: --model with no value lists the models (--refresh updates the list)" >&2
+      retry=0
+    else
+      printf 'claude-ask: model %s not found; back to %s\n' "${bad_model:-?}" "${MODEL:-the default model}" >&2
+    fi
     debug_log "model_not_found: model=$bad_model fallback=${MODEL:-default} retry=$retry"
     if ((retry)); then
       ask_once "$q"
@@ -4054,6 +4594,9 @@ ask_once() {
     fi
     return 1
   fi
+  if [[ "$PROVIDER" == groq ]] && grep -q '"stop_reason":"length"' "$RAW_JSON"; then
+    echo "claude-ask: the answer was cut off at the most this model can write" >&2
+  fi
   LAST_QUESTION_DONE=1
   LAST_ANSWER_NOTE=""
   MODEL_GOOD="$MODEL"
@@ -4073,7 +4616,7 @@ ask_once() {
 # a LESS with -F does not quit at once on a short answer). Quitting it ends
 # claude-ask and so closes the popup. After a failure: wait for a key.
 page_answer_in_popup() {
-  local failed="$1" pager="${CLAUDE_ASK_POPUP_PAGER:-less -R -+F}"
+  local failed="$1" pager="${CLAUDE_ASK_POPUP_PAGER:-${CONF[popup_pager]}}"
   if ((failed)) || [[ -z "$LAST_ANSWER" ]]; then
     printf '\n%spress a key to close%s' "$FG_DIM" "$RST"
     read -r -s -n 1 < /dev/tty || true
@@ -4100,8 +4643,9 @@ launch_in_tmux() {
   child=(--theme "$THEME")
   # From CLAUDE_ASK_EFFORT it goes in the environment file: as --effort it would
   # win over the session's own with -r
-  if ((EFFORT_GIVEN)); then child+=(--effort "$EFFORT"); fi
-  if [[ -n "$MODEL" ]]; then child+=(--model "$MODEL"); fi
+  if ((PROVIDER_GIVEN)); then child+=(--provider "$PROVIDER"); fi
+  if ((EFFORT_GIVEN)); then child+=(--effort "${EFFORT:-default}"); fi
+  if ((MODEL_GIVEN)); then child+=(--model "$MODEL"); fi
   if [[ "$USE_PAGER" -eq 0 ]]; then
     child+=(--no-pager)
   elif [[ "$PAGER_IS_DEFAULT" -eq 0 ]]; then
@@ -4164,7 +4708,7 @@ launch_in_tmux() {
     # A question is answered, then paged; quitting the pager closes the popup
     if [[ -n "$question" && "$INTERACTIVE" -eq 1 ]]; then child+=(-i); fi
     if [[ -n "$question" && "$INTERACTIVE" -eq 0 ]]; then envs+=("_CLAUDE_ASK_PAGE_AFTER=1"); fi
-    size="${CLAUDE_ASK_POPUP_SIZE:-80%}"
+    size="${CLAUDE_ASK_POPUP_SIZE:-${CONF[popup_size]}}"
     w="${size%%x*}"
     h="${size#*x}"
     # display-popup -E waits for the run in the popup and returns its exit
@@ -4195,9 +4739,13 @@ resume_session() {
     if ((rc != 0)); then return 1; fi
     file="$FOUND_SESSION"
   else
-    file=$(newest_session_file)
+    if ((PROVIDER_GIVEN)); then file=$(newest_session_of "$PROVIDER"); else file=$(newest_session_file); fi
     if [[ -z "$file" ]]; then
-      echo "claude-ask: no saved session to resume" >&2
+      if ((PROVIDER_GIVEN)); then
+        echo "claude-ask: no saved session with $PROVIDER to resume" >&2
+      else
+        echo "claude-ask: no saved session to resume" >&2
+      fi
       return 1
     fi
   fi
@@ -4208,11 +4756,24 @@ resume_session() {
     | [(.session_id // ""), (turns_of | length), (.cost_usd // ""), (.cwd // ""),
        ($last.effort // ""), ($last.model_option // ""), ($last.answer // ""),
        ($last.model // .model // ""), ($last.claude_args // [] | tojson),
-       ({turns: turns_of} | last_answer_uuid), ({turns: turns_of} | has_answer)]
+       ({turns: turns_of} | last_answer_uuid), ({turns: turns_of} | has_answer),
+       (.provider // "claude")]
     | map(tostring | clean + "\u0000") | add' "$file")
   if [[ -z "${fields[0]:-}" ]]; then
     echo "claude-ask: $(basename "$file" .json) has no session id and cannot be resumed" >&2
     return 1
+  fi
+  if [[ " ${PROVIDERS[*]} " != *" ${fields[11]:-} "* ]]; then
+    echo "claude-ask: $(basename "$file" .json) is with ${fields[11]:-?}, which this claude-ask does not know" >&2
+    return 1
+  fi
+  if [[ "${fields[11]}" != "$PROVIDER" ]]; then
+    if ((PROVIDER_GIVEN)); then
+      echo "claude-ask: $(basename "$file" .json) is with ${fields[11]}, not $PROVIDER; leave out --provider to continue it" >&2
+      return 1
+    fi
+    PROVIDER="${fields[11]}"
+    provider_defaults
   fi
   CONV_FILE="$file"
   CONV_SESSION_ID="${fields[0]}"
@@ -4221,18 +4782,20 @@ resume_session() {
   CONV_ASSISTANT_UUID="${fields[9]:-}"
   CONV_HAS_ANSWER="${fields[10]:-0}"
   # -e wins over the effort the session was last asked with, and that over
-  # CLAUDE_ASK_EFFORT. For the model, both -m and CLAUDE_ASK_MODEL win.
-  if ((!EFFORT_GIVEN)) && [[ "${fields[4]:-}" =~ $EFFORT_RE ]]; then EFFORT="${fields[4]}"; fi
+  # CLAUDE_ASK_EFFORT. For the model, both -m and CLAUDE_ASK_MODEL win. Both win
+  # over the config file.
+  if ((!EFFORT_GIVEN)) && effort_ok "${fields[4]:-}"; then EFFORT="${fields[4]}"; fi
+  check_effort || return 1
   LAST_ANSWER="${fields[6]:-}"
   if [[ -n "${fields[7]:-}" ]]; then LAST_MODEL=$(short_model_name "${fields[7]}"); fi
   LAST_MODEL_FOR="${fields[5]:-}"
-  if [[ -z "$MODEL" && -n "${fields[5]:-}" ]]; then
+  if ((!MODEL_FIXED)) && [[ -n "${fields[5]:-}" ]]; then
     MODEL="${fields[5]}"
     MODEL_RESTORED=1
   fi
   # As for the model, what is given now wins; if not, say what is back in effect,
   # since it can be what a tool is allowed to do
-  if ((${#CLAUDE_ARGS[@]} == 0)) && [[ "${fields[8]:-[]}" != "[]" ]]; then
+  if ((!CLAUDE_ARGS_FIXED)) && [[ "${fields[8]:-[]}" != "[]" ]]; then
     mapfile -d '' -t CLAUDE_ARGS < <(jq -j 'map(. + "\u0000") | add // ""' <<< "${fields[8]}")
     printf -v header '%q ' "${CLAUDE_ARGS[@]}"
     printf 'claude-ask: from the session, passing on to claude: %s\n' "${header% }" >&2
@@ -4266,9 +4829,14 @@ chat_note() {
 }
 
 chat_help() {
+  local levels model_names="${MODEL_ALIASES[*]}, a full name"
+  effort_levels levels
+  if [[ "$PROVIDER" == groq ]]; then model_names="its full name"; fi
   chat_note "/help              this list
-/effort [LEVEL]    show or set the effort: $EFFORT_LEVELS, or default
-/model [NAME]      show or set the model (${MODEL_ALIASES[*]}, a full name), or
+/provider [NAME]   show or set who answers: ${PROVIDERS[*]} (this starts a new
+                   conversation)
+/effort [LEVEL]    show or set the effort: $levels, or default
+/model [NAME]      show or set the model ($model_names), or
                    default
 /theme [NAME]      show or set the status bar theme: ${THEMES[*]}
 /yank [code [N]]   copy the last answer, its code blocks, or only block N
@@ -4284,7 +4852,8 @@ next question on."
 }
 
 chat_status() {
-  local total="" conv="new conversation"
+  local total="" conv="new conversation" passed=""
+  if [[ "$PROVIDER" == claude && -n "${CLAUDE_ARGS[*]}" ]]; then passed=$'\n'"passed to claude: ${CLAUDE_ARGS[*]}"; fi
   if [[ -n "$CONV_FILE" ]]; then
     format_cost total "$CONV_COST"
     conv="$(basename "$CONV_FILE" .json) ($CONV_TURNS turn"
@@ -4292,10 +4861,34 @@ chat_status() {
     conv+="${total:+, $total})"
   fi
   chat_note "session: $conv
+provider: $PROVIDER
 model:   ${MODEL:-default}${model:+ (last answer: $model)}
 effort:  ${EFFORT:-default}
-theme:   $THEME${CLAUDE_ARGS[*]:+
-passed to claude: ${CLAUDE_ARGS[*]}}"
+theme:   $THEME$passed"
+}
+
+# The next question starts a new session
+new_conversation() {
+  CONV_FILE=""
+  CONV_SESSION_ID=""
+  CONV_ASSISTANT_UUID=""
+  CONV_HAS_ANSWER=0
+  CONV_TURNS=0
+  CONV_COST=""
+  CONV_INFO=""
+  LAST_ANSWER=""
+  LAST_ANSWER_NOTE=""
+  LAST_QUESTION=""
+}
+
+# provider_ready NAME: whether NAME can be asked; if not, says why
+provider_ready() {
+  if [[ "$1" == groq ]]; then
+    groq_ready
+  elif ! command -v "$CLAUDE_BIN" > /dev/null 2>&1; then
+    echo "claude-ask: required command not found: $CLAUDE_BIN" >&2
+    return 1
+  fi
 }
 
 # chat_command LINE: run a slash command typed at the chat prompt. Returns 0
@@ -4303,24 +4896,45 @@ passed to claude: ${CLAUDE_ARGS[*]}}"
 # "/etc/hosts: what is this?" is still asked), 2 for /exit and /quit, 3 for
 # /retry when the last question can be asked again (chat_loop asks it).
 chat_command() {
-  local cmd="${1%%[[:space:]]*}" arg=""
+  local cmd="${1%%[[:space:]]*}" arg="" levels
   [[ "$cmd" =~ ^/[a-z]+$ ]] || return 1
   arg="${1#"$cmd"}"
   arg="${arg#"${arg%%[![:space:]]*}"}"
   case "$cmd" in
     /help) chat_help ;;
     /exit | /quit) return 2 ;;
+    /provider)
+      if [[ -z "$arg" || "$arg" == "$PROVIDER" ]]; then
+        chat_note "provider: $PROVIDER"
+      elif [[ "$arg" == *[[:space:]]* || " ${PROVIDERS[*]} " != *" $arg "* ]]; then
+        echo "claude-ask: provider must be one of: ${PROVIDERS[*]}" >&2
+      elif provider_ready "$arg"; then
+        PROVIDER="$arg"
+        # -m and -e were for the other one
+        MODEL_GIVEN=0
+        EFFORT_GIVEN=0
+        provider_defaults
+        MODEL_GOOD=""
+        MODEL_RESTORED=0
+        LAST_MODEL=""
+        LAST_MODEL_FOR=""
+        model=""
+        new_conversation
+        chat_note "provider: $PROVIDER, model: ${MODEL:-default}, effort: ${EFFORT:-default}; new conversation"
+      fi
+      ;;
     /effort)
       if [[ -z "$arg" ]]; then
         chat_note "effort: ${EFFORT:-default}"
       elif [[ "$arg" == default ]]; then
         EFFORT=""
         chat_note "effort: default"
-      elif [[ "$arg" =~ $EFFORT_RE ]]; then
+      elif effort_ok "$arg"; then
         EFFORT="$arg"
         chat_note "effort: $EFFORT"
       else
-        echo "claude-ask: effort must be one of: $EFFORT_LEVELS, or default" >&2
+        effort_levels levels
+        echo "claude-ask: effort must be one of: $levels, or default" >&2
       fi
       ;;
     /model)
@@ -4330,8 +4944,9 @@ chat_command() {
         echo "claude-ask: a model name has no spaces" >&2
       elif [[ "$arg" == default ]]; then
         MODEL=""
+        if [[ "$PROVIDER" == groq ]]; then MODEL="${CONF[model_groq]/#default/$GROQ_MODEL}"; fi
         MODEL_RESTORED=0
-        chat_note "model: default"
+        chat_note "model: ${MODEL:-default}"
       else
         MODEL="$arg"
         MODEL_RESTORED=0
@@ -4372,16 +4987,7 @@ chat_command() {
       fi
       ;;
     /new)
-      CONV_FILE=""
-      CONV_SESSION_ID=""
-      CONV_ASSISTANT_UUID=""
-      CONV_HAS_ANSWER=0
-      CONV_TURNS=0
-      CONV_COST=""
-      CONV_INFO=""
-      LAST_ANSWER=""
-      LAST_ANSWER_NOTE=""
-      LAST_QUESTION=""
+      new_conversation
       chat_note "new conversation"
       ;;
     *) echo "claude-ask: unknown command $cmd (/help lists them)" >&2 ;;
@@ -4483,7 +5089,7 @@ chat_prompt() {
   if [[ -n "$LAST_MODEL" && "$MODEL" == "$LAST_MODEL_FOR" ]]; then
     _m="$LAST_MODEL"
   elif [[ -n "$MODEL" ]]; then
-    _m=$(short_model_name "$MODEL")
+    if [[ "$PROVIDER" == groq ]]; then _m=$(short_model_name "groq/$MODEL"); else _m=$(short_model_name "$MODEL"); fi
   fi
   _label="$_m"
   if [[ -n "$EFFORT" ]]; then _label+="${_label:+ · }$EFFORT"; fi
@@ -4634,7 +5240,15 @@ if [[ -n "$TMUX_MODE" ]]; then
   exit
 fi
 
-require_cmds "$CLAUDE_BIN"
+# With -r the session says which provider
+if ((!RESUME)); then
+  if [[ "$PROVIDER" == groq ]]; then groq_ready || exit 1; else require_cmds "$CLAUDE_BIN"; fi
+  if [[ "$PROVIDER" != claude ]] && ((${#CLAUDE_CLI_ARGS[@]})); then
+    echo "Error: --claude-arg is only for --provider=claude" >&2
+    exit 1
+  fi
+fi
+create_config
 # Private when created here; the default directory is tightened if it exists,
 # one the user chose is left as it is
 (
@@ -4648,6 +5262,7 @@ CLAUDE_STDERR="$RUN_DIR/claude.stderr"
 
 if [[ "$RESUME" -eq 1 ]]; then
   resume_session || exit 1
+  provider_ready "$PROVIDER" || exit 1
   printf '\n' >&"$BAR_FD"
 fi
 

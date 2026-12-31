@@ -122,7 +122,7 @@ for l in lines:
   source_claude_ask
   local value known
   known=" $(topics | paste -sd' ') "
-  for value in ${EFFORT_LEVELS//,/} "${MODEL_ALIASES[@]}" "${THEMES[@]}" h v auto bash zsh fish; do
+  for value in "${PROVIDERS[@]}" ${EFFORT_LEVELS//,/} "${MODEL_ALIASES[@]}" "${THEMES[@]}" h v auto bash zsh fish; do
     [[ "$known" == *" $value "* ]]
   done
   while read -r value; do

@@ -6,6 +6,29 @@ All notable changes to claude-ask are recorded here, in the
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-31
+
+### Added
+
+- `-p`, `--provider=groq` asks open models on Groq through its API (key in `GROQ_API_KEY`),
+  with the same status bar, sessions, `-r`, `/retry`, usage log and costs. `/provider`
+  switches in a chat, `CLAUDE_ASK_PROVIDER` sets the default, and `--refresh`, `--model`
+  and completion list the provider's own models.
+- A config file, `~/.config/claude-ask/config`, with the defaults of the options, among them
+  `provider`, and a model and effort for each provider. The first run writes it.
+- `-e default` leaves the effort to the provider.
+
+### Changed
+
+- The effort is `low` unless you ask for another; it was `claude`'s own setting. For that
+  again, set `effort_claude=default` in the config file.
+- `--split` and `--popup` pass on only a model given with `-m`, so with `-r` the session's wins.
+
+### Fixed
+
+- A question over 128 KB (a large file piped in) was answered but its session was not saved.
+- A cost under $0.00005 shows six decimals, not `$0.0000`.
+
 ## [0.21.0] - 2026-12-31
 
 ### Added

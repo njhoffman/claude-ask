@@ -1,0 +1,30 @@
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"role":"assistant","content":""},"logprobs":null,"finish_reason":null}],"x_groq":{"id":"req_test","seed":509834234}}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"Answer","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":":","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" Yes","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":".","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" One","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" word","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":":","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" \"","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"Yes","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"\".","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"Yes, **prime**."},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"stop"}],"x_groq":{"id":"req_test","usage":{"queue_time":0.078719937,"prompt_tokens":79,"prompt_tokens_details":{"cached_tokens":64},"prompt_time":0.001608309,"completion_tokens":21,"completion_time":0.023446024,"total_tokens":100,"total_time":0.025054333,"completion_tokens_details":{"reasoning_tokens":11}}},"usage":{"queue_time":0.078719937,"prompt_tokens":79,"prompt_tokens_details":{"cached_tokens":64},"prompt_time":0.001608309,"completion_tokens":21,"completion_time":0.023446024,"total_tokens":100,"total_time":0.025054333,"completion_tokens_details":{"reasoning_tokens":11}}}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798729510,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[],"usage":{"queue_time":0.078719937,"prompt_tokens":79,"prompt_tokens_details":{"cached_tokens":64},"prompt_time":0.001608309,"completion_tokens":21,"completion_time":0.023446024,"total_tokens":100,"total_time":0.025054333,"completion_tokens_details":{"reasoning_tokens":11}},"service_tier":"on_demand"}
+
+data: [DONE]
+
