@@ -231,5 +231,5 @@ through a pager with a themed status bar redrawn just below the streamed text
 
 A bump changes two files: `VERSION` and `CLAUDE_ASK_VERSION` in `bin/claude-ask`, which
 must match (`bats -f version test/cli_args.bats` checks), also when nothing else in the
-script changed. The release workflow does not run the tests, so run them before tagging.
+script changed. The release workflow runs `ci.yml` on the tag and publishes only if it passes.
 Each release gets an annotated tag `vX.Y.Z` and a `CHANGELOG.md` entry.

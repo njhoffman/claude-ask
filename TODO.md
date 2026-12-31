@@ -20,7 +20,7 @@ Reviewed: 2026-12-31
   Four SC2329 notes ("function is never invoked") in `bin/claude-ask`, near lines 3013, 3030,
   3722 and 3745. CI's older shellcheck does not have the check, so only local runs fail. Confirm
   each is called indirectly (`bind -x`, traps) and disable SC2329 there, or remove it if dead.
-- [~] **A release is published without its tests passing** (p2) [chore] (added 2026-12-31)
+- [x] **A release is published without its tests passing** (p2) [chore] (added 2026-12-31) (done 2026-12-31 04:30)
   0.16.2 was released with `VERSION` and `CLAUDE_ASK_VERSION` apart while CI failed on that
   commit: `.github/workflows/release.yml` only compares the tag with `VERSION`. Compare
   `bin/claude-ask --version` there too, or run the suite before publishing.

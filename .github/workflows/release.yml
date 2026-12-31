@@ -1,7 +1,7 @@
 name: Release
 
 # A GitHub release for each version tag, with that version's CHANGELOG.md
-# section as its notes
+# section as its notes, once the lint and tests pass on the tagged commit
 on:
   push:
     tags: ['v*']
@@ -10,7 +10,11 @@ permissions:
   contents: read
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: ci
     runs-on: ubuntu-24.04
     permissions:
       contents: write

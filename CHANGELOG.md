@@ -6,6 +6,10 @@ All notable changes to claude-ask are recorded here, in the
 
 ## [Unreleased]
 
+### Changed
+
+- A GitHub release is published only after the lint and tests pass on its tag.
+
 ## [0.16.3] - 2026-12-31
 
 ### Fixed
