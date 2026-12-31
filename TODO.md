@@ -31,7 +31,7 @@ Reviewed: 2026-12-31
   lists in the completion heredocs.
 - [~] **README leaves out some options** (p3) [docs] (added 2026-12-31)
   `--no-stream`, `--save-raw`, `--demo-themes` and `--demo-output` are only in `--help`.
-- [~] **Dependabot's bats-action 4.1.0 PR is open since November** (p3) [chore] (added 2026-12-31)
+- [x] **Dependabot's bats-action 4.1.0 PR is open since November** (p3) [chore] (added 2026-12-31) (done 2026-12-31 04:30)
   PR #1. Rebase it once 0.16.3 is pushed, since CI on main fails until then; then merge or close it.
 
 ## Completed
