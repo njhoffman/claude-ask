@@ -49,8 +49,10 @@ move there on the first run); `CLAUDE_ASK_BIN` names a different `claude` comman
 `opus` or a full name); `CLAUDE_ASK_EFFORT` and `CLAUDE_ASK_MODEL` set the
 defaults. Both are passed to `claude` on every turn. The status bar shows the
 model with its version (`opus 5.5`) and, after it, the effort level; with no
-effort given, `claude` uses its own setting, which the stream does not
-report, so none is shown. `-r` keeps the effort and model the session was
+effort given, `claude` uses its own setting, which the bar shows once the first
+answer is finished (it is read from the session file `claude` keeps). The level's
+color goes from gray for `low` through yellow, orange and light red to red for
+`max`. `-r` keeps the effort and model the session was
 last asked with, unless `-e` or `-m` is given (`CLAUDE_ASK_MODEL` also wins over the
 session's model, but `CLAUDE_ASK_EFFORT` not over its effort). When `claude` does not know
 the model, the turn is not saved and `claude-ask` goes back to the last model

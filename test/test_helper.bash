@@ -15,6 +15,7 @@ common_setup() {
   export SESSION_DIR="$TEST_TEMP_DIR/sessions"
   export XDG_RUNTIME_DIR="$TEST_TEMP_DIR/run"
   export XDG_STATE_HOME="$TEST_TEMP_DIR/state"
+  export CLAUDE_CONFIG_DIR="$TEST_TEMP_DIR/claude"
   mkdir -p "$SESSION_DIR" "$XDG_RUNTIME_DIR"
   export CLAUDE_ASK_BIN="$STUB_DIR/claude"
   export CLAUDE_STUB_FIXTURE="$FIXTURES_DIR/full_session.jsonl"
@@ -32,6 +33,7 @@ common_setup() {
   export CLAUDE_ASK_FORCE_TTY=1
   # VISUAL comes before the EDITOR a test sets, and would open the real editor
   unset NO_COLOR VISUAL CLAUDE_ASK_COLORS CLAUDE_ASK_ARGS
+  unset CLAUDE_ASK_EFFORT CLAUDE_ASK_MODEL
   export COLORTERM=truecolor
   exec < /dev/null
   # Never the real tmux session the suite may run in, nor the clipboard

@@ -108,6 +108,86 @@ args_after() {
   [[ "$output_clean" != *"·"* ]]
 }
 
+# transcript LEVEL...: the session file claude keeps for the fixture's session, with
+# an answer at each LEVEL
+transcript() {
+  local id level dir="$CLAUDE_CONFIG_DIR/projects/-some-project"
+  id=$(jq -r 'select(.session_id) | .session_id' "$CLAUDE_STUB_FIXTURE" | head -1)
+  mkdir -p "$dir"
+  for level in "$@"; do
+    printf '{"type":"assistant","isSidechain":false,"effort":"%s","message":{"content":[]}}\n' "$level"
+  done > "$dir/$id.jsonl"
+  printf '{"type":"user","message":{"content":"\\"type\\":\\"assistant\\""}}\n' >> "$dir/$id.jsonl"
+}
+
+@test "each effort level has its own color, from gray to red" {
+  source_claude_ask
+  local level label want
+  while read -r level want; do
+    model_label label "opus 5.5" "$level"
+    [[ "$label" == *$'\e[38;2;'"${want}m $level" ]]
+  done <<< "low 147;153;178
+medium 229;199;107
+high 254;154;76
+xhigh 243;110;90
+max 230;40;60"
+}
+
+@test "the effort levels' colors differ with 256 colors, and NO_COLOR has none" {
+  local level label
+  for level in low medium high xhigh max; do
+    label=$(CLAUDE_ASK_COLORS=256; source_claude_ask; model_label l m "$level"; printf '%s' "${l% *}")
+    printf '%s\n' "$label"
+  done > "$TEST_TEMP_DIR/labels"
+  [ "$(sort -u "$TEST_TEMP_DIR/labels" | wc -l)" -eq 5 ]
+  label=$(NO_COLOR=1; source_claude_ask; model_label l m max; printf '%s' "$l")
+  [ "$label" = "m · max" ]
+}
+
+# last_bar: the last line of output with a status bar on it
+last_bar() {
+  strip_ansi <<< "$output" | grep 'sonnet 4.5' | tail -n 1
+}
+
+@test "with no effort given the final bar shows the one claude used" {
+  transcript low medium
+  run "$SCRIPT_PATH" --no-pager "question"
+  [ "$status" -eq 0 ]
+  [[ "$(last_bar)" == *"sonnet 4.5 · medium"* ]]
+}
+
+@test "the final bar shows the effort claude used, not a higher one asked for" {
+  transcript high
+  run "$SCRIPT_PATH" --no-pager -e max "question"
+  [ "$status" -eq 0 ]
+  [[ "$(last_bar)" == *"sonnet 4.5 · high"* ]]
+}
+
+@test "a session file with no effort or an unknown one leaves the bar as asked" {
+  local level
+  for level in "" turbo; do
+    transcript "$level"
+    run "$SCRIPT_PATH" --no-pager "question"
+    [ "$status" -eq 0 ]
+    [[ "$(strip_ansi <<< "$output")" != *"·"* ]]
+    run "$SCRIPT_PATH" --no-pager -e low "question"
+    [[ "$(last_bar)" == *"sonnet 4.5 · low"* ]]
+  done
+}
+
+@test "the effort claude used is shown until the effort or model is changed" {
+  source_claude_ask
+  EFFORT_USED=medium EFFORT_USED_FOR="/" EFFORT="" MODEL=""
+  shown_effort shown
+  [ "$shown" = medium ]
+  EFFORT=high
+  shown_effort shown
+  [ "$shown" = high ]
+  EFFORT="" MODEL=haiku
+  shown_effort shown
+  [ "$shown" = "" ]
+}
+
 @test "--demo-themes shows a model version and effort" {
   run "$SCRIPT_PATH" --demo-themes
   output_clean=$(echo "$output" | strip_ansi)

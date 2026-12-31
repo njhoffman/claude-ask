@@ -93,7 +93,9 @@ through a pager with a themed status bar redrawn just below the streamed text
 - **Effort and model**: `EFFORT` and `MODEL` (`-e`, `-m`, `CLAUDE_ASK_EFFORT`,
   `CLAUDE_ASK_MODEL`, `/effort`, `/model`; empty means claude's default) are
   passed as `--effort` and `--model` on every turn. The stream never reports
-  the effort, so the status bar (`model_label`) shows only one set here.
+  the effort: `read_effort_used` takes it from claude's own transcript
+  (`$CLAUDE_CONFIG_DIR/projects/*/ID.jsonl`) after each answer, and the status bar
+  (`shown_effort`, `model_label`) shows that, or before it is known the one set here.
   Each turn saves `model` (from `init`), `effort` and `model_option`; `-r`
   restores the last two when not given (`EFFORT_GIVEN`: only `-e` wins over the session's
   effort, not `CLAUDE_ASK_EFFORT`; `CLAUDE_ASK_MODEL` does win over its model). An `assistant` event's `error`

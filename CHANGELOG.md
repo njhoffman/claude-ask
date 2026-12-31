@@ -6,6 +6,18 @@ All notable changes to claude-ask are recorded here, in the
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-31
+
+### Added
+
+- The status bar shows the effort level `claude` really used, also when none was
+  given: it appears after the model once the first answer is finished.
+
+### Changed
+
+- Each effort level has its own color in the status bar, from gray for `low` through
+  yellow, orange and light red to red for `max`.
+
 ## [0.17.1] - 2026-12-31
 
 ### Fixed

@@ -90,7 +90,7 @@ SESSION_DIR_CHOSEN="${SESSION_DIR:+1}"
 SESSION_DIR="${SESSION_DIR:-$DEFAULT_SESSION_DIR}"
 CLAUDE_BIN="${CLAUDE_ASK_BIN:-claude}"
 # Passed to claude as --effort and --model; empty means claude's own default.
-# The stream never says which effort claude used, so only one set here is shown.
+# The stream never says which effort claude used: read_effort_used finds it.
 EFFORT="${CLAUDE_ASK_EFFORT:-}"
 EFFORT_GIVEN=0 # 1 with -e, which wins over a resumed session's; the variable does not
 MODEL="${CLAUDE_ASK_MODEL:-}"
@@ -121,7 +121,7 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-CLAUDE_ASK_VERSION="0.17.1"
+CLAUDE_ASK_VERSION="0.18.0"
 print_version() {
   printf 'claude-ask %s\n' "$CLAUDE_ASK_VERSION"
 }
@@ -1211,7 +1211,12 @@ FG_CLAUDE=$'\e[38;2;217;119;87m' # #D97757
 BG_CLAUDE=$'\e[48;2;49;50;68m'   # #313244
 
 FG_MODEL=$'\e[38;2;116;199;236m'  # #74c7ec
-FG_EFFORT=$'\e[38;2;203;166;247m' # #cba6f7 mauve
+# The effort levels, from gray to red
+FG_EFFORT_LOW=$'\e[38;2;147;153;178m'   # #9399b2 gray
+FG_EFFORT_MEDIUM=$'\e[38;2;229;199;107m' # #e5c76b yellow
+FG_EFFORT_HIGH=$'\e[38;2;254;154;76m'   # #fe9a4c orange
+FG_EFFORT_XHIGH=$'\e[38;2;243;110;90m'  # #f36e5a light red
+FG_EFFORT_MAX=$'\e[38;2;230;40;60m'     # #e6283c red
 
 FG_COST=$'\e[38;2;166;227;161m' # #a6e3a1
 BG_COST=$'\e[48;2;69;71;90m'    # #45475a
@@ -1432,14 +1437,50 @@ render_powerline() {
 }
 
 # OUT MODEL EFFORT: the model segment's text, "opus 5.5 · high" (just the
-# model when EFFORT is empty). Only foreground colors, so it sits inside any
-# theme's segment background.
+# model when EFFORT is empty), the effort in its level's color. Only foreground
+# colors, so it sits inside any theme's segment background.
 model_label() {
-  local _out="$1" _label="$2"
+  local _out="$1" _label="$2" _color
   if [[ -n "${3:-}" ]]; then
-    _label+=" ${FG_DIM}·${FG_EFFORT} $3"
+    case "$3" in
+      low) _color="$FG_EFFORT_LOW" ;;
+      medium) _color="$FG_EFFORT_MEDIUM" ;;
+      high) _color="$FG_EFFORT_HIGH" ;;
+      xhigh) _color="$FG_EFFORT_XHIGH" ;;
+      max) _color="$FG_EFFORT_MAX" ;;
+      *) _color="$FG_DIM" ;;
+    esac
+    _label+=" ${FG_DIM}·${_color} $3"
   fi
   printf -v "$_out" '%s' "$_label"
+}
+
+# The effort claude answered with, and the -e and -m it was asked with
+EFFORT_USED=""
+EFFORT_USED_FOR=""
+
+# read_effort_used: set EFFORT_USED from the session file claude itself keeps,
+# the only place that says it (it is claude's own default with no -e, and can be
+# lower than -e asked for). Left empty when there is no such file or level.
+read_effort_used() {
+  local files=() level=""
+  EFFORT_USED=""
+  EFFORT_USED_FOR="$EFFORT/$MODEL"
+  [[ "$CONV_SESSION_ID" =~ ^[A-Za-z0-9_-]+$ ]] || return 0
+  files=("${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$CONV_SESSION_ID.jsonl")
+  [[ -f "${files[0]}" ]] || return 0
+  # From the end, since a long conversation's file is large
+  level=$(tac -- "${files[0]}" 2> /dev/null | grep -m 5 '"type":"assistant"' \
+    | jq -nr 'first(inputs | select(.type == "assistant" and .isSidechain != true) | .effort | strings)' 2> /dev/null) || true
+  if [[ "$level" =~ $EFFORT_RE ]]; then EFFORT_USED="$level"; fi
+}
+
+# OUT: the effort for the status bar: the one claude used, once an answer with
+# the current effort and model has said it, else the one asked for
+shown_effort() {
+  local _level="$EFFORT"
+  if [[ -n "$EFFORT_USED" && "$EFFORT_USED_FOR" == "$EFFORT/$MODEL" ]]; then _level="$EFFORT_USED"; fi
+  printf -v "$1" '%s' "$_level"
 }
 
 render_status_bar() {
@@ -3229,12 +3270,13 @@ refresh_status_bar() {
   if [[ "$status" == "done" ]]; then spin_char="✓"; fi
   if [[ "$status" == "error" ]]; then spin_char="✗"; fi
 
-  local disp_in disp_out disp_cost disp_dur label
+  local disp_in disp_out disp_cost disp_dur label effort_shown
   format_tokens disp_in "$input_tokens"
   format_tokens disp_out "$output_tokens"
   format_cost disp_cost "$cost"
   format_duration disp_dur "$duration_ms"
-  model_label label "${model:-...}" "$EFFORT"
+  shown_effort effort_shown
+  model_label label "${model:-...}" "$effort_shown"
   update_status_bar "$spin_char" "$label" "$disp_in" "$disp_out" "$disp_cost" "$disp_dur" "$status"
 }
 
@@ -3260,12 +3302,13 @@ show_stream_event() {
 show_final_status_bar() {
   local mark="✓"
   if [[ "$status" != "done" ]]; then mark="✗"; fi
-  local disp_in disp_out disp_cost disp_dur label
+  local disp_in disp_out disp_cost disp_dur label effort_shown
   format_tokens disp_in "$input_tokens"
   format_tokens disp_out "$output_tokens"
   format_cost disp_cost "$cost"
   format_duration disp_dur "$duration_ms"
-  model_label label "${model:-...}" "$EFFORT"
+  shown_effort effort_shown
+  model_label label "${model:-...}" "$effort_shown"
   finalize_status_bar "$mark" "$label" "$disp_in" "$disp_out" "$disp_cost" "$disp_dur" "$status"
 }
 
@@ -3625,6 +3668,7 @@ ask_once() {
     format_cost total "$CONV_COST"
     CONV_INFO="turn ${CONV_TURNS}${total:+ | $total total}"
   fi
+  if [[ "$status" == "done" ]]; then read_effort_used; fi
   show_final_status_bar
   if [[ -n "$denied_tools" ]]; then
     printf 'claude-ask: not permitted: %s\n' "$denied_tools" >&2
