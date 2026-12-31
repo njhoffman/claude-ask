@@ -98,6 +98,7 @@ model_claude=default
 model_groq=openai/gpt-oss-120b
 effort_claude=low
 effort_groq=low
+tools_groq=none
 full=false
 ```
 
@@ -116,7 +117,14 @@ a setting it does not know only warns. A setting left out has its default.
 `GROQ_API_KEY`. The model is `openai/gpt-oss-120b` unless `model_groq` or `-m` names
 another; `ai-ask -p groq --refresh` lists them with their prices.
 
-- Groq only answers: it has no tools and does not see your files, `CLAUDE.md` or hooks.
+- It does not see your files, `CLAUDE.md` or hooks.
+- `--tools=search` lets the `gpt-oss` models search the web and open pages, `--tools=code` run
+  Python, and `--tools=search,code` both, all on Groq's side. `tools_groq` in the config file
+  sets the default (`none`), and `/tools` changes it in a chat. What a tool is doing shows under
+  the answer, and the pages it cites are listed at its end.
+- Groq does not say what tools cost. How often each was used shows under the answer and in
+  `--usage`; the cost beside it is of the tokens alone. What the tools read counts as input
+  tokens, so a search can reach the free plan's limit per minute.
 - It keeps no conversation, so the answered turns are sent again with each question, and
   a long chat costs more per question. An interrupted answer is not part of what is sent.
 - A session stays with its provider. `-r` goes on with the newest session, whoever has it;
@@ -168,6 +176,8 @@ Switches:
   -p, --provider=NAME      Who answers (claude, groq; default: claude)
   -m, --model=MODEL        Model alias or full name; with no value, lists them
                            (opus, sonnet, haiku, fable; default: claude's own)
+      --tools=LIST         What gpt-oss may use on Groq (none search code
+                           search,code; default: none)
       --refresh            Get the provider's list of models, for --model and
                            completion, and print it
   -y, --yank               Copy the answer, or with no question the last saved

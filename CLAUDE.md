@@ -51,6 +51,14 @@ through a pager with a themed status bar redrawn just below the streamed text
   Tests put `test/stubs/curl` first in `PATH`; `groq_answer.sse` is recorded, with the
   answer and the cached tokens changed.
 
+- **Groq's tools**: `TOOLS` (`TOOL_CHOICES`; `tools_groq`, `--tools`, `/tools`) becomes `tools` in
+  the request, for the models `tools_ready` knows. Each comes twice in `delta.executed_tools`,
+  started and then with its output; `GROQ_STREAM_JQ` passes them on as a `tool_use` and a `user`
+  event, named `Search`, `Page`, `Find` and `Python`, which `tool_calls` counts for the turn and the
+  usage log. A mark `【N†L1-L2】` cites the Nth thing the browser showed (searches count too), and
+  arrives in pieces, so `cited` holds one back until it is whole. Groq's docs give no price for tools
+  (looked for 2026-12-31) and the response none either, so no cost is made up. On the free plan they worked.
+
 - **Status bar themes**: `--theme minimal|bubbles|powerline` (catppuccin mocha
   palette, nerd font separators for bubbles/powerline).
 - **Pager**: default `nvcat --pager less` (`AI_ASK_PAGER` overrides; a

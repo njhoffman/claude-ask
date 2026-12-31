@@ -52,7 +52,7 @@ Reviewed: 2026-12-31
   Also "Ctrl-C stops the answer", "a paste arriving in pieces" and "the width comes from", at a load of 28.
   `test/pipes_and_files.bats`: failed once in a full run at a load of 23 on 8 cores, passed on
   retry and 15 of 15 alone. The pty helper's output had no bar; perhaps it ends before reading all.
-- [ ] **Groq's web search and code execution** (p3) [feature] (added 2026-12-31)
+- [x] **Groq's web search and code execution** (p3) [feature] (added 2026-12-31) (done 2026-12-31 11:38)
   `gpt-oss` takes `tools: [{"type": "browser_search"}, {"type": "code_interpreter"}]`, run on
   Groq's side. Could be a `tools_groq` setting. Find out first how they are billed, since the cost
   shown is worked out from tokens alone.

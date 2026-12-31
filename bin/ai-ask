@@ -105,6 +105,7 @@ config_settings() {
   "$1" model_groq "$GROQ_MODEL" '[^[:space:]]+' "Model for groq: ai-ask -p groq --refresh lists them"
   "$1" effort_claude low 'default|low|medium|high|xhigh|max' "Effort for claude: low, medium, high, xhigh, max, or default for claude's own"
   "$1" effort_groq low 'default|none|minimal|low|medium|high|xhigh|max' "Effort for groq: gpt-oss takes low, medium and high; default sends none"
+  "$1" tools_groq none 'none|search|code|search,code' "What gpt-oss may use on Groq: none, search (the web), code (runs Python) or search,code"
   "$1" theme minimal "${themes// /|}" "Status bar theme: ${themes// /, }"
   "$1" pager "nvcat --pager less" '.+' "Renders the answer, run with bash -c; none for plain text"
   "$1" stream true "$on_off" "Show the answer as it arrives (true, false)"
@@ -255,6 +256,31 @@ MODEL_FIXED=0  # 1 when it wins over a resumed session's: -m or AI_ASK_MODEL
 EFFORT_LEVELS="low, medium, high, xhigh, max"
 GROQ_EFFORT_LEVELS="none, minimal, low, medium, high, xhigh, max" # each model takes some
 
+# What Groq's models may use, run by Groq: search, code or search,code; empty is none
+TOOLS=""
+TOOLS_GIVEN=0 # 1 with --tools or /tools
+TOOL_CHOICES=(none search code "search,code")
+
+# set_tools CHOICE: TOOLS from one of TOOL_CHOICES; 1 for anything else
+set_tools() {
+  if [[ -z "$1" || "$1" == *" "* || " ${TOOL_CHOICES[*]} " != *" $1 "* ]]; then return 1; fi
+  TOOLS="${1#none}"
+}
+
+# tools_ready: whether PROVIDER and MODEL can use TOOLS; if not, says why. Groq
+# refuses a request with tools for its other models.
+tools_ready() {
+  if [[ -z "$TOOLS" ]]; then return 0; fi
+  if [[ "$PROVIDER" != groq ]]; then
+    echo "ai-ask: tools can only be chosen for groq (claude has its own)" >&2
+    return 1
+  fi
+  if [[ ! "$MODEL" =~ ^openai/gpt-oss-(120|20)b$ ]]; then
+    echo "ai-ask: $MODEL has no tools on Groq; openai/gpt-oss-120b and openai/gpt-oss-20b do" >&2
+    return 1
+  fi
+}
+
 # effort_levels OUT, effort_ok LEVEL: the levels PROVIDER takes
 effort_levels() {
   if [[ "$PROVIDER" == groq ]]; then printf -v "$1" '%s' "$GROQ_EFFORT_LEVELS"; else printf -v "$1" '%s' "$EFFORT_LEVELS"; fi
@@ -284,6 +310,10 @@ provider_defaults() {
   if [[ "$effort" == default ]]; then effort=""; fi
   if ((!MODEL_GIVEN)); then MODEL="$model"; fi
   if ((!EFFORT_GIVEN)); then EFFORT="$effort"; fi
+  if ((!TOOLS_GIVEN)); then
+    TOOLS=""
+    if [[ "$PROVIDER" == groq ]]; then set_tools "${CONF[tools_groq]}"; fi
+  fi
   if [[ "$PROVIDER" == groq && "$MODEL" == default ]]; then MODEL="$model"; fi
 }
 # Terminal width for fitting the status bar (0: unknown, nothing is fitted);
@@ -311,7 +341,7 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-AI_ASK_VERSION="0.23.2"
+AI_ASK_VERSION="0.24.0"
 print_version() {
   printf 'ai-ask %s\n' "$AI_ASK_VERSION"
 }
@@ -336,6 +366,7 @@ help_switches() {
   "$1" -e --effort req LEVEL effort - "Effort (thinking) level ($EFFORT_LEVELS, or default for the provider's own; default: low)"
   "$1" -p --provider req NAME provider - "Who answers (${providers// /, }; default: claude)"
   "$1" -m --model req MODEL model - "Model alias or full name; with no value, lists them (${models// /, }; default: claude's own)"
+  "$1" - --tools req LIST tools - "What gpt-oss may use on Groq (${TOOL_CHOICES[*]}; default: none)"
   "$1" - --refresh none - - all "Get the provider's list of models, for --model and completion, and print it"
   "$1" -y --yank none - - "-Y --yank-code" "Copy the answer, or with no question the last saved one"
   "$1" -Y --yank-code opt N - "-y --yank" "Copy the answer's code blocks, or only block N"
@@ -376,7 +407,12 @@ help_topics() {
   local shell="The script completes the switches, their values and saved session names. just install writes it where the shell looks."
   local provider="A conversation stays with its provider: -r goes on with the one that has the session. The provider setting of the config file is the default, and /provider changes it in a chat."
   "$1" provider claude "Claude, through the claude command" "$provider Claude can read files and use tools, as Claude Code does."
-  "$1" provider groq "Open models on Groq, through its API" "$provider Needs curl and an API key in GROQ_API_KEY. Groq only answers: it has no tools and does not see your files. The earlier turns are sent again with each question."
+  "$1" provider groq "Open models on Groq, through its API" "$provider Needs curl and an API key in GROQ_API_KEY. It does not see your files; with --tools its gpt-oss models can search the web and run Python. The earlier turns are sent again with each question."
+  local tools="Groq runs the tools itself, during the answer, and only for openai/gpt-oss-120b and openai/gpt-oss-20b. What they do shows under the answer, with how often each was used. Groq can charge for them, and the cost shown is of the tokens alone; what the tools read counts as input tokens. The tools_groq setting is the default, and /tools changes it in a chat."
+  "$1" tools none "No tools, only the model" "$tools"
+  "$1" tools search "Search the web and open pages" "$tools The answer ends with links to the pages it used."
+  "$1" tools code "Run Python, for exact calculations" "$tools The Python runs on Groq's side, with no access to this computer or the internet."
+  "$1" tools search,code "Search the web and run Python" "$tools"
   "$1" effort low "The least thinking, for quick answers" "$effort"
   "$1" effort medium "Moderate thinking" "$effort"
   "$1" effort high "More thinking, for harder questions" "$effort"
@@ -399,7 +435,7 @@ help_topics() {
   "$1" shell zsh "Completion script for zsh" "$shell"
   "$1" shell fish "Completion script for fish" "$shell"
 }
-HELP_KINDS=(provider effort model theme split age shell)
+HELP_KINDS=(provider effort model tools theme split age shell)
 
 help_usages=(
   'ai-ask [switches]'
@@ -476,6 +512,13 @@ topic_forms() {
       TOPIC_USAGE="ai-ask --model=$2 [\"QUESTION\"]"
       TOPIC_EXAMPLES=("ai-ask -m $2 \"Explain git rebase\"" "Ask this model one question"
         "ai-ask -r -m $2" "Continue the newest session with this model")
+      ;;
+    tools)
+      TOPIC_USAGE="ai-ask --provider=groq --tools=$2 [\"QUESTION\"]"
+      local ask="What is the latest stable release of tmux?"
+      if [[ "$2" == code ]]; then ask="What is the 50th prime times 12345?"; fi
+      TOPIC_EXAMPLES=("ai-ask -p groq --tools=$2 \"$ask\"" "Ask one question this way"
+        "ai-ask -p groq -r --tools=$2" "Continue the newest session on Groq this way")
       ;;
     theme)
       TOPIC_USAGE="ai-ask --theme=$2 [\"QUESTION\"]"
@@ -1326,7 +1369,7 @@ esac
 POSITIONAL=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --theme=* | --provider=* | --effort=* | --model=* | --pager=* | --session=* | --search=* | --delete=* | --prune=* | --claude-arg=* | --completions=* | --help=*)
+    --theme=* | --provider=* | --effort=* | --model=* | --tools=* | --pager=* | --session=* | --search=* | --delete=* | --prune=* | --claude-arg=* | --completions=* | --help=*)
       set -- "${1%%=*}" "${1#*=}" "${@:2}"
       continue
       ;;
@@ -1372,6 +1415,14 @@ while [[ $# -gt 0 ]]; do
       fi
       MODEL="$2"
       MODEL_GIVEN=1
+      shift 2
+      ;;
+    --tools)
+      if [[ $# -lt 2 ]] || ! set_tools "$2"; then
+        echo "Error: --tools must be one of: ${TOOL_CHOICES[*]}" >&2
+        exit 1
+      fi
+      TOOLS_GIVEN=1
       shift 2
       ;;
     -y | --yank)
@@ -2828,11 +2879,11 @@ split_direction() {
 # ---------------------------------------------------------------------------
 # Tab completion at the chat prompt
 # ---------------------------------------------------------------------------
-CHAT_COMMANDS=(/help /provider /effort /model /theme /yank /retry /status /new /editor /exit /quit)
+CHAT_COMMANDS=(/help /provider /effort /model /tools /theme /yank /retry /status /new /editor /exit /quit)
 
 # chat_complete LINE POINT: what Tab does with the cursor at POINT in LINE.
 # A /command name before the cursor, or the argument of /provider, /effort, /model,
-# /theme or /yank, is completed: one match in full (and a space), several
+# /tools, /theme or /yank, is completed: one match in full (and a space), several
 # as far as they agree. COMPLETE_LINE and COMPLETE_POINT are the line and
 # cursor after it; COMPLETE_LIST holds the matches when Tab cannot extend
 # them, to show. Anywhere else, or when nothing matches, Tab inserts a tab,
@@ -2845,7 +2896,7 @@ chat_complete() {
   if [[ "$before" =~ ^/[a-z]*$ ]]; then
     word="$before"
     cands=("${CHAT_COMMANDS[@]}")
-  elif [[ "$before" =~ ^(/[a-z]+)[[:space:]]+([a-z0-9./-]*)$ ]]; then
+  elif [[ "$before" =~ ^(/[a-z]+)[[:space:]]+([a-z0-9.,/-]*)$ ]]; then
     word="${BASH_REMATCH[2]}"
     case "${BASH_REMATCH[1]}" in
       /provider) cands=("${PROVIDERS[@]}") ;;
@@ -2860,6 +2911,7 @@ chat_complete() {
         cands=("${MODEL_VALUES[@]}")
         if [[ " ${cands[*]} " != *" default "* ]]; then cands+=(default); fi
         ;;
+      /tools) cands=("${TOOL_CHOICES[@]}") ;;
       /theme) cands=("${THEMES[@]}") ;;
       /yank) cands=(code) ;;
     esac
@@ -2897,6 +2949,11 @@ chat_complete() {
 # shellcheck disable=SC2016 # jq programs
 SESSION_TURNS_JQ="$ALL_INPUT_JQ"'
   def clean: gsub("'"$CONTROL_CHARS_RE"'"; "");
+  # How often Groq used each tool, from the names GROQ_STREAM_JQ gives them
+  def tool_calls:
+    [.[] | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | .name] as $names
+    | {searches: "Search", pages: "Page", runs: "Python"}
+    | with_entries(.value = (.value as $name | [$names[] | select(. == $name)] | length) | select(.value > 0));
   def turns_of:
     if .turns then .turns
     else [{question, answer, is_error: (.is_error // false), thinking,
@@ -2923,6 +2980,13 @@ SESSION_TURNS_JQ="$ALL_INPUT_JQ"'
         | .cost = $t.cost_usd | .api = $t.duration_api_ms
       end)
     | .turns;'
+
+# calls_text: a turn's tool_calls in words, "1 search, 2 pages", or ""
+CALLS_TEXT_JQ='
+  def calls_text: . // {}
+    | [(.searches | numbers | if . == 1 then "1 search" else "\(.) searches" end),
+       (.pages | numbers | if . == 1 then "1 page" else "\(.) pages" end),
+       (.runs | numbers | if . == 1 then "1 run" else "\(.) runs" end)] | join(", ");'
 
 # For /retry, of a session with turns: the last answered turn's assistant
 # message (claude resumes there) and whether any turn was answered
@@ -2982,7 +3046,7 @@ SESSION_JQ="${SESSION_TURNS_JQ}"'
         {id: ($e.id // .id),
          text: (.text + (if .text != "" and $e.id != null and $e.id != .id then "\n\n" else "" end) + $e.text)})
      | .text) as $shown
-  | {
+  | ({
       question: $question,
       model: ($init.model // null),
       model_option: (if $model_option == "" then null else $model_option end),
@@ -3004,7 +3068,10 @@ SESSION_JQ="${SESSION_TURNS_JQ}"'
       assistant_uuid: ([$events[] | select(.type == "assistant" and (.error | not)
                          and (.parent_tool_use_id == null)) | .uuid | strings] | last),
       timestamp: (now | todate)
-    } as $turn
+    }
+    + (if $provider == "groq" then
+         {tools: (if $tools == "" then "none" else $tools end), tool_calls: ($events | tool_calls)}
+       else {} end)) as $turn
   # Parenthesized: jq 1.7 binds "as" tighter than "+" (1.8 does not)
   | ($earlier + [$turn]) as $turns
   | {
@@ -3085,7 +3152,7 @@ save_session() {
     # The question through a file: one argument can only be 128 KB
     jq -nR --rawfile question <(printf '%s' "$question") --arg name "$name" --slurpfile prev "$prev" \
       --arg provider "$PROVIDER" \
-      --arg effort "${EFFORT:-}" --arg model_option "${MODEL:-}" \
+      --arg tools "$TOOLS" --arg effort "${EFFORT:-}" --arg model_option "${MODEL:-}" \
       --argjson claude_args "$args_json" \
       "$SESSION_JQ" "$raw" > "$tmp"
   ); then
@@ -3843,7 +3910,8 @@ USAGE_REQUEST_JQ="${SESSION_TURNS_JQ}${USAGE_LINE_JQ}"'
         cache_read_input_tokens: count(.cache_read_input_tokens)}) as $came
   | usage_line($start | todate; $status; $turn.model // $init.model // ($model | given);
       $effort | given; $turn.usage // $came; $ms; $turn.duration_ms; $turn.cost_usd;
-      $init.session_id // ($id | given))'
+      $init.session_id // ($id | given))
+    + (if $model | startswith("groq/") then {tool_calls: ($events | tool_calls)} else {} end)'
 
 # The lines for the turns of saved sessions, from before there was a log. When they
 # began and the time claude took to start are not known.
@@ -3903,7 +3971,7 @@ log_usage() {
 # record, then the totals per model and effort (most requests first) and of all.
 # A totals row has how many requests it counts in the time's place.
 # shellcheck disable=SC2016 # jq program
-USAGE_TABLE_JQ='
+USAGE_TABLE_JQ="$CALLS_TEXT_JQ"'
   def sum(f): [.[] | f | numbers] | if length > 0 then add else null end;
   def record: map((. // "" | tostring | gsub("'"$CONTROL_CHARS_RE"'"; "")) + "\u0000") | add;
   def totals($model; $effort):
@@ -3913,7 +3981,8 @@ USAGE_TABLE_JQ='
    | .model = (.model // "unknown" | tostring | sub("\\[.*$"; "") | sub("-[0-9]{8}$"; ""))
    | .effort = (.effort // "" | tostring)] as $all
   | ($all | reverse | .[:$limit][]
-     | [(.time | fromdateiso8601? // ""), .model, .effort, .status, .input_tokens,
+     | [(.time | fromdateiso8601? // ""), .model, .effort,
+        ([(.status | select(. != "ok")), (.tool_calls | calls_text | select(. != ""))] | join(", ")), .input_tokens,
         .output_tokens, .duration_ms, .cost_usd]),
     [range(8) | ""],
     ($all | group_by([.model, .effort]) | sort_by(-length)[] | totals(.[0].model; .[0].effort)),
@@ -3954,7 +4023,6 @@ show_usage() {
     format_tokens used_out "${rows[i + 5]}"
     format_duration took "${rows[i + 6]%.*}"
     format_cost cost "${rows[i + 7]}"
-    if [[ "$state" == ok ]]; then state=""; fi
     printf -v line '%-16s  %s  %-6s  %7s  %7s  %8s  %9s  %s' "$first" "$model" "${level:--}" \
       "${used_in:--}" "${used_out:--}" "${took:--}" "${cost:--}" "$state"
     printf '%s\n' "${line%"${line##*[![:space:]]}"}"
@@ -4391,12 +4459,79 @@ GROQ_STREAM_JQ='
   def failed($message; $code):
     (if $message | test("reasoning_effort. is not supported") then " (-e default sends none)"
      elif .http == 413 or ($message | test("reduce the length|context.length")) then " (/new starts without the earlier turns)"
+     elif $code == "rate_limit_exceeded" and $tools != "" then " (what the tools read counts: wait a moment, or turn them off with --tools=none or /tools none)"
      else "" end) as $hint
     | .failed = true
     | if .id == null and $code == "model_not_found" then
         say({type: "assistant", error: $code, message: {content: [{type: "text", text: "Groq: \($message)"}]}})
       elif .text != "" then whole_message else . end
     | result("Groq: \($message)\($hint)");
+  # The model cites a page as 【N†L1-L9】, N counting what the browser has shown it
+  # (.pages). That becomes [n], a number in the list of links after the answer; one
+  # of a list of search results, which has no address of its own, is left out. The
+  # marks come in pieces: .raw keeps one until it is whole. No index(): it counts
+  # bytes in jq 1.6.
+  def cite($page): .pages[$page].url as $url
+    | if $url == null then . else
+        (if any(.sources[]; . == $url) then . else .sources += [$url] end)
+        | ([.sources | to_entries[] | select(.value == $url) | .key + 1] | first) as $n
+        | (.text + .ready) as $before
+        | if $before | endswith("[\($n)]") then .
+          else .ready += (if $before | test("(^|\\s)$") then "" else " " end) + "[\($n)]" end
+      end;
+  def cited:
+    (.raw | split("【")) as $parts
+    | if ($parts | length) < 2 then .ready += .raw | .raw = ""
+      else
+        .ready += $parts[0]
+        | ($parts[1:] | join("【")) as $rest | ($rest | split("】")) as $ends
+        | if ($ends | length) > 1 and ($ends[0] | test("^[0-9]+†")) then
+            .raw = ($ends[1:] | join("】")) | cite($ends[0] | split("†")[0] | tonumber) | cited
+          elif ($ends | length) < 2 and ($rest | test("^([0-9]{1,4}(†.{0,60})?)?$")) then .raw = "【" + $rest
+          else .ready += "【" | .raw = $rest | cited end
+      end;
+  def show_ready: if .ready == "" then . else
+      .ready as $ready | .text += $ready | .ready = ""
+      | partial({type: "content_block_delta", delta: {type: "text_delta", text: $ready}}) end;
+  # What is left of a mark, then the links
+  def finish_text:
+    (if .raw | test("†") then . else .ready += .raw end) | .raw = ""
+    | (if .sources == [] then . else
+         .titles as $titles
+         | .ready += "\n\nSources:\n\n" + ([.sources | to_entries[]
+             | "- [\(.key + 1)] " + ($titles[.value] // "" | gsub("\\s+"; " ") | if . == "" then "" else . + ": " end) + .value]
+             | join("\n")) end)
+    | show_ready;
+  # A tool comes twice, when it starts and again with its output. It is passed on
+  # as claude would: a tool_use, then a user event for its result.
+  def tool($tool):
+    ($tool.name // $tool.type // "tool") as $name
+    | ($tool.index // 0 | tostring) as $key
+    | ([$tool.arguments | strings | fromjson? | objects] | first // {}) as $args
+    | (if .started[$key] then . else
+         .started[$key] = true | .gap = true
+         | (if $name == "browser.search" then {name: "Search", input: {query: $args.query}}
+            elif $name == "browser.open" then
+              {name: "Page", input: {url: (if $args.id | type == "string" then $args.id
+                 elif $args.id | type == "number" then .pages[$args.cursor // -1].links[$args.id]
+                 else null end)}}
+            elif $name == "browser.find" then {name: "Find", input: {pattern: $args.pattern}}
+            elif $name == "python" then
+              {name: "Python", input: {command: ($tool.arguments // "" | split("\n") | map(select(test("\\S"))) | join("; "))}}
+            else {name: $name, input: {}} end) as $use
+         | say({type: "assistant", message: {content: [{type: "tool_use"} + $use]}})
+       end)
+    | if $tool.output == null and $tool.code_results == null then . else
+        ([$tool.output | strings | capture("URL: (?<url>https?://\\S+)")?] | first) as $shown
+        | ([$tool.search_results.results[]? | objects]) as $found
+        | (if ($name | startswith("browser.")) and $shown != null then
+             .pages += [{url: (if $name == "browser.search" then null else $shown.url end), links: [$found[].url]}]
+           else . end)
+        | (if $name == "browser.search" then
+             .titles += ([$found[] | select(.url and .title) | {key: .url, value: .title}] | from_entries)
+           else . end)
+        | say({type: "user", message: {content: [{type: "tool_result"}]}})
+      end;
   def chunk:
     (if .id == null then
        .id = (.data.id // "groq-\(now | floor)")
@@ -4406,20 +4541,25 @@ GROQ_STREAM_JQ='
     | (.data.choices[0]? // {}) as $c
     | ($c.delta.reasoning // "") as $thought | ($c.delta.content // "") as $words
     | (if $thought != "" then
-         (if .thinking == "" then partial({type: "content_block_start", content_block: {type: "thinking"}}) else . end)
+         (if .thinking == "" or .gap then partial({type: "content_block_start", content_block: {type: "thinking"}}) else . end)
          | .thinking += $thought
        else . end)
+    | reduce ($c.delta.executed_tools[]? | objects) as $tool (.; tool($tool))
     | (if $words != "" then
-         .text += $words | partial({type: "content_block_delta", delta: {type: "text_delta", text: $words}})
+         (if .gap and .text != "" then .ready = "\n\n" else . end) | .gap = false
+         | .raw += $words
+         | (if .pages == [] then .ready += .raw | .raw = "" else cited end)
+         | show_ready
        else . end)
     | .finish = ($c.finish_reason // .finish)
     | .usage = (.data.usage // .data.x_groq.usage // .usage);
   foreach (inputs, null) as $line
-    ({id: null, text: "", thinking: "", usage: null, finish: null, failed: false, body: "", http: 0, curl: "", out: []};
+    ({id: null, text: "", thinking: "", usage: null, finish: null, failed: false, body: "", http: 0, curl: "", out: [],
+      raw: "", ready: "", gap: false, started: {}, pages: [], titles: {}, sources: []};
      .out = []
      | if .failed then .
        elif $line == null then
-         if .finish != null then partial({type: "message_stop"}) | whole_message | result(null)
+         if .finish != null then finish_text | partial({type: "message_stop"}) | whole_message | result(null)
          else
            ([.body | fromjson? | objects | .error | objects] | first // {}) as $error
            | (if .curl != "" then .curl elif .http >= 300 then "HTTP \(.http)" else "the answer broke off" end) as $why
@@ -4446,6 +4586,8 @@ GROQ_REQUEST_JQ="$CONV_ANSWER_JQ"'
                | {role: "user", content: .question}, {role: "assistant", content: .answer}]
               + [{role: "user", content: $question}])}
   + (if $effort == "" then {} else {reasoning_effort: $effort} end)
+  + (if $tools == "" then {} else {tools: [$tools | split(",")[]
+       | {type: (if . == "search" then "browser_search" else "code_interpreter" end)}]} end)
   # Or its thinking comes inside the answer
   + (if $model | startswith("qwen/") then {reasoning_format: "parsed"} else {} end)'
 
@@ -4462,7 +4604,13 @@ groq_prepare() {
     | [.[3:6][]? | tonumber? // null] | if length == 3 and .[0] != null and .[2] != null then .[1] //= .[0] else null end' \
     "$file" 2> /dev/null) || GROQ_PRICES=null
   GROQ_BEFORE=$(jq -c '.turns[-1].totals // {}' "$saved" 2> /dev/null) || GROQ_BEFORE=""
-  jq -n -c --rawfile question <(printf '%s' "$1") --slurpfile saved "$saved" --arg model "$MODEL" \
+  # From the settings or a session they are left out for a model that has none
+  GROQ_TOOLS="$TOOLS"
+  if ! tools_ready 2> /dev/null; then
+    GROQ_TOOLS=""
+    if ((TOOLS_GIVEN)); then echo "ai-ask: asking without tools, which $MODEL does not have" >&2; fi
+  fi
+  jq -n -c --arg tools "$GROQ_TOOLS" --rawfile question <(printf '%s' "$1") --slurpfile saved "$saved" --arg model "$MODEL" \
     --arg effort "$EFFORT" "$GROQ_REQUEST_JQ" > "$RUN_DIR/request.json"
 }
 
@@ -4474,7 +4622,7 @@ groq_stream() {
   curl -sN --connect-timeout 20 --speed-limit 1 --speed-time 120 -K <(groq_auth) \
     -H 'Content-Type: application/json' --data-binary "@$RUN_DIR/request.json" \
     -w '\ncurl %{http_code} %{exitcode} %{errormsg}\n' "$GROQ_URL/chat/completions" 2> /dev/null \
-    | jq -nR -c --unbuffered --arg model "$MODEL" --arg session "$CONV_SESSION_ID" --arg cwd "$PWD" \
+    | jq -nR -c --unbuffered --arg tools "$GROQ_TOOLS" --arg model "$MODEL" --arg session "$CONV_SESSION_ID" --arg cwd "$PWD" \
       --argjson prices "${GROQ_PRICES:-null}" --argjson before "${GROQ_BEFORE:-{\}}" \
       --argjson began "${EPOCHREALTIME/,/.}" "$GROQ_STREAM_JQ" 2> "$CLAUDE_STDERR" &
   wait "$!"
@@ -4513,6 +4661,7 @@ ask_once() {
   LAST_QUESTION="$q"
   LAST_QUESTION_DONE=0
   CONV_INFO=""
+  local calls=""
   if ((CONV_TURNS > 0)); then CONV_INFO="turn $((CONV_TURNS + 1))"; fi
 
   update_status_bar "${SPINNER[0]}" "connecting..." "" "" "" "" "running"
@@ -4606,13 +4755,14 @@ ask_once() {
       turn_file="$saved_file"
       local fields=()
       # The stream reports running totals: the bar shows what this turn added
-      mapfile -t fields < <(jq -r "${ALL_INPUT_JQ}${CONV_ANSWER_JQ}"'.turn_count, (.cost_usd // ""),
+      mapfile -t fields < <(jq -r "${ALL_INPUT_JQ}${CONV_ANSWER_JQ}${CALLS_TEXT_JQ}"'.turn_count, (.cost_usd // ""),
         (.turns[-1] | (.cost_usd // ""), (.usage | all_input // ""), (.usage.output_tokens // "")),
-        last_answer_uuid, has_answer' "$CONV_FILE")
+        last_answer_uuid, has_answer, (.turns[-1].tool_calls | calls_text)' "$CONV_FILE")
       CONV_TURNS="${fields[0]:-1}"
       CONV_COST="${fields[1]:-}"
       CONV_ASSISTANT_UUID="${fields[5]:-}"
       CONV_HAS_ANSWER="${fields[6]:-0}"
+      calls="${fields[7]:-}"
       if [[ -n "${fields[2]:-}" ]]; then cost="${fields[2]}"; fi
       if [[ -n "${fields[3]:-}" ]]; then input_tokens="${fields[3]}"; fi
       if [[ -n "${fields[4]:-}" ]]; then output_tokens="${fields[4]}"; fi
@@ -4622,6 +4772,8 @@ ask_once() {
     format_cost total "$CONV_COST"
     CONV_INFO="turn ${CONV_TURNS}${total:+ | $total total}"
   fi
+  # Groq does not say what its tools cost, so the cost is without them
+  if [[ -n "$calls" ]]; then CONV_INFO="$calls${CONV_INFO:+ | $CONV_INFO}"; fi
   if [[ "$status" == "done" ]]; then read_effort_used; fi
   show_final_status_bar
   if [[ "$status" == "done" && "$claude_status" -eq 0 ]]; then
@@ -4703,6 +4855,7 @@ launch_in_tmux() {
   if ((PROVIDER_GIVEN)); then child+=(--provider "$PROVIDER"); fi
   if ((EFFORT_GIVEN)); then child+=(--effort "${EFFORT:-default}"); fi
   if ((MODEL_GIVEN)); then child+=(--model "$MODEL"); fi
+  if ((TOOLS_GIVEN)); then child+=(--tools "${TOOLS:-none}"); fi
   if [[ "$USE_PAGER" -eq 0 ]]; then
     child+=(--no-pager)
   elif [[ "$PAGER_IS_DEFAULT" -eq 0 ]]; then
@@ -4814,7 +4967,7 @@ resume_session() {
        ($last.effort // ""), ($last.model_option // ""), ($last.answer // ""),
        ($last.model // .model // ""), ($last.claude_args // [] | tojson),
        ({turns: turns_of} | last_answer_uuid), ({turns: turns_of} | has_answer),
-       (.provider // "claude")]
+       (.provider // "claude"), ($last.tools // "")]
     | map(tostring | clean + "\u0000") | add' "$file")
   if [[ -z "${fields[0]:-}" ]]; then
     echo "ai-ask: $(basename "$file" .json) has no session id and cannot be resumed" >&2
@@ -4849,6 +5002,11 @@ resume_session() {
   if ((!MODEL_FIXED)) && [[ -n "${fields[5]:-}" ]]; then
     MODEL="${fields[5]}"
     MODEL_RESTORED=1
+  fi
+  if ((TOOLS_GIVEN)); then
+    tools_ready || return 1
+  elif [[ "$PROVIDER" == groq ]]; then
+    set_tools "${fields[12]:-}" || true
   fi
   # As for the model, what is given now wins; if not, say what is back in effect,
   # since it can be what a tool is allowed to do
@@ -4895,6 +5053,7 @@ chat_help() {
 /effort [LEVEL]    show or set the effort: $levels, or default
 /model [NAME]      show or set the model ($model_names), or
                    default
+/tools [LIST]      show or set what gpt-oss may use on Groq: ${TOOL_CHOICES[*]}
 /theme [NAME]      show or set the status bar theme: ${THEMES[*]}
 /yank [code [N]]   copy the last answer, its code blocks, or only block N
                    (an interrupted answer as far as it got)
@@ -4910,6 +5069,7 @@ next question on."
 
 chat_status() {
   local total="" conv="new conversation" passed=""
+  if [[ "$PROVIDER" == groq ]]; then passed=$'\n'"tools:   ${TOOLS:-none}"; fi
   if [[ "$PROVIDER" == claude && -n "${CLAUDE_ARGS[*]}" ]]; then passed=$'\n'"passed to claude: ${CLAUDE_ARGS[*]}"; fi
   if [[ -n "$CONV_FILE" ]]; then
     format_cost total "$CONV_COST"
@@ -4970,6 +5130,7 @@ chat_command() {
         # -m and -e were for the other one
         MODEL_GIVEN=0
         EFFORT_GIVEN=0
+        TOOLS_GIVEN=0
         provider_defaults
         MODEL_GOOD=""
         MODEL_RESTORED=0
@@ -5008,6 +5169,19 @@ chat_command() {
         MODEL="$arg"
         MODEL_RESTORED=0
         chat_note "model: $MODEL"
+      fi
+      ;;
+    /tools)
+      local tools_before="$TOOLS"
+      if [[ -z "$arg" ]]; then
+        chat_note "tools: ${TOOLS:-none}"
+      elif ! set_tools "$arg"; then
+        echo "ai-ask: tools must be one of: ${TOOL_CHOICES[*]}" >&2
+      elif tools_ready; then
+        TOOLS_GIVEN=1
+        chat_note "tools: ${TOOLS:-none}"
+      else
+        TOOLS="$tools_before"
       fi
       ;;
     /theme)
@@ -5304,6 +5478,7 @@ if ((!RESUME)); then
     echo "Error: --claude-arg is only for --provider=claude" >&2
     exit 1
   fi
+  if ((TOOLS_GIVEN)); then tools_ready || exit 1; fi
 fi
 create_config
 # Private when created here; the default directory is tightened if it exists,

@@ -1,0 +1,105 @@
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738343,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"role":"assistant","content":""},"logprobs":null,"finish_reason":null}],"x_groq":{"id":"req_test","seed":2077152266}}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738343,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"Search","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738343,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":".","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738343,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"executed_tools":[{"name":"browser.search","index":0,"type":"function","arguments":"{\"query\": \"latest stable release of tmux\", \"topn\": 5, \"source\": \"news\"}","search_results":{"results":null}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"executed_tools":[{"name":"browser.search","index":0,"type":"browser_search","arguments":"{\"query\": \"latest stable release of tmux\", \"topn\": 5, \"source\": \"news\"}","output":"L0: \nL1: URL: https://exa.ai/search?q=latest+stable+release+of+tmux\nL2: # Search Results\nL3: \nL4: \\\\* 【0†Releases · tmux/tmux · GitHub†github.com】\nL5: \\\\* 【1†Tags · tmux/tmux · GitHub†github.com】\nL6: \\\\* 【2†tmux 3.8b Fixes Four Crashes in the Terminal\nL7: Multiplexer†linuxiac.com】\nL8: \\\\* 【3†Latest ","search_results":{"results":[{"title":"Releases · tmux/tmux · GitHub","url":"https://github.com/tmux/tmux/releases/","content":"","score":0},{"title":"Tags · tmux/tmux · GitHub","url":"https://github.com/tmux/tmux/tags","content":"","score":0},{"title":"tmux 3.8b Fixes Four Crashes in the Terminal Multiplexer","url":"https://linuxiac.com/tmux-3-8b-fixes-four-crashes-in-the-terminal-multiplexer/","content":"","score":0},{"title":"Latest tmux version: 3.8a · What's New","url":"https://whatsnew.fyi/product/tmux/latest","content":"","score":0},{"title":"tmux 3.8a","url":"https://github.com/tmux/tmux/releases/tag/3.8a","content":"","score":0}]}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"Open","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" result","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" ","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"0","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":".","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"executed_tools":[{"name":"browser.open","index":1,"type":"function","arguments":"{\"cursor\": 0, \"id\": 0}","search_results":{"results":null}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"executed_tools":[{"name":"browser.open","index":1,"type":"browser.open","arguments":"{\"cursor\": 0, \"id\": 0}","output":"L0: \nL1: URL: https://github.com/tmux/tmux/releases/\nL2: Releases · tmux/tmux · GitHub\nL3: \nL4: # Releases\nL5: \nL6: ## tmux 3.8b\nL7: \nL8: tmux 3.8b\nL9: \nL10: nicm released this\nL11: \nL12: 30 Dec 11:27\nL13: \nL14: 3.8b\nL15: \nL16: `b6643ae`\nL17: \nL18: This is a bug fix release of tmux 3.8\nL19: \nL20: Fo","search_results":{"results":[{"title":"github.com - viewing lines [0 - 148] of 148","url":"https://github.com/tmux/tmux/releases/","content":"L0: \nL1: URL: https://github.com/tmux/tmux/releases/\nL2: Releases · tmux/tmux · GitHub\nL3: \nL4: # Releases\nL5: \nL6: ## tmux 3.8b\nL7: \nL8: tmux 3.8b\nL9: \nL10: nicm released this\nL11: \nL12: 30 Dec 11:27\nL13: \nL14: 3.8b\nL15: \nL16: `b6643ae`\nL17: \nL18: This is a bug fix release of tmux 3.8\nL19: \nL20: Fo","score":0}]}}]},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"Latest","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" stable","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" is","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" ","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"3","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":".","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"8","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" (","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"non","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"‑","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":"rc","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":").","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" So","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":" sentence","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"reasoning":".","channel":"analysis"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"The"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":" latest"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":" stable"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":" release"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":" of"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":" tm"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"ux"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":" is"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":" version"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":" "},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"3"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"."},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"8"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"【"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"1"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"†"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"L"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"54"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"-L"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"62"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"】"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{"content":"."},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"stop"}],"x_groq":{"id":"req_test","usage":{"queue_time":0.634525003,"prompt_tokens":3059,"prompt_time":0.080286612,"completion_tokens":120,"completion_time":0.187062647,"total_tokens":3179,"total_time":0.267349259,"completion_tokens_details":{"reasoning_tokens":63}}},"usage":{"queue_time":0.634525003,"prompt_tokens":3059,"prompt_time":0.080286612,"completion_tokens":120,"completion_time":0.187062647,"total_tokens":3179,"total_time":0.267349259,"completion_tokens_details":{"reasoning_tokens":63}}}
+
+data: {"id":"chatcmpl-test-1","object":"chat.completion.chunk","created":1798738344,"model":"openai/gpt-oss-120b","system_fingerprint":"fp_test","choices":[],"usage":{"queue_time":0.634525003,"prompt_tokens":3059,"prompt_time":0.080286612,"completion_tokens":120,"completion_time":0.187062647,"total_tokens":3179,"total_time":0.267349259,"completion_tokens_details":{"reasoning_tokens":63}},"service_tier":"on_demand"}
+
+data: [DONE]
+
+

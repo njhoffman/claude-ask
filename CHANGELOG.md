@@ -6,6 +6,18 @@ All notable changes to ai-ask (claude-ask until 0.23.0) are recorded here, in th
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-31
+
+### Added
+
+- `--tools=search`, `code` or `search,code` lets Groq's `gpt-oss` models search the web and
+  run Python, on Groq's side. `tools_groq` in the config file sets the default (`none`),
+  `/tools` changes it in a chat, and `-r` keeps the session's choice.
+- What a tool is doing shows under the answer. Pages the answer cites are numbered, with
+  their links at its end.
+- How often each tool was used shows under the answer and in `--usage`. Groq can charge for
+  tools but does not say how much, so the cost shown is still that of the tokens alone.
+
 ## [0.23.2] - 2026-12-31
 
 ### Fixed
