@@ -34,11 +34,13 @@ session() {
   touch -d "-$2 minutes" "$SESSION_DIR/$1.json"
 }
 
-# The options --help lists in its Options section: the start of each line
-# ("-e, --effort LEVEL  Effort ..." gives -e, --effort)
+# Every form of every switch, from the list they are all made from
 help_options() {
-  env -u CLAUDE_ASK_COLUMNS "$SCRIPT_PATH" --help | sed -n '/^Options/,/^Examples:/p' | grep -E '^ +-' |
-    grep -oE '^ +-[^ ]*(, --?[^ ]*)?' | grep -oE -- '--?[a-zA-Z][a-zA-Z-]*' | sort -u
+  (
+    source_claude_ask
+    show() { printf '%s\n' "$1" "$2"; }
+    help_switches show
+  ) | grep -vx -- - | sort -u
 }
 
 @test "bash: options complete from -" {
@@ -135,11 +137,11 @@ help_options() {
   [[ "$output" == *"-F _claude_ask claude-ask"* ]]
 }
 
-@test "all three cover every option --help lists" {
+@test "all three cover every switch" {
   local opt missing=()
   while IFS= read -r opt; do
     [[ " $(echo $_claude_ask_options) " == *" $opt "* ]] || missing+=("bash:$opt")
-    grep -qF -e "$opt[" -e "$opt=[" -e "$opt=-[" -e "{$opt," -e ",$opt}" -e ")$opt[" "$ZSH_COMP" || missing+=("zsh:$opt")
+    grep -qF -e ")$opt[" -e ")$opt=[" -e ")$opt=-[" -e "*$opt=[" "$ZSH_COMP" || missing+=("zsh:$opt")
     case "$opt" in
       --*) grep -qE -- "-l ${opt#--}( |\$)" "$FISH_COMP" || missing+=("fish:$opt") ;;
       *) grep -qE -- "-s ${opt#-}( |\$)" "$FISH_COMP" || missing+=("fish:$opt") ;;
@@ -152,14 +154,30 @@ help_options() {
   fi
 }
 
-@test "all three offer the same themes, models and effort levels as the script" {
+@test "bash and zsh: every kind of value is offered, in the script's order" {
   source_claude_ask
-  local efforts="${EFFORT_LEVELS//,/}" comp_script="" list
-  for list in "${THEMES[*]}" "${MODEL_ALIASES[*]}" "$efforts"; do
-    grep -qF -- "_claude_ask_reply \"\$cur\" $list" "$BASH_COMP"
-    grep -qF -- "=($list)" "$ZSH_COMP"
-    grep -qF -- "-a '$list'" "$FISH_COMP"
+  local kind
+  for kind in "${HELP_KINDS[@]}"; do
+    values_of "$kind"
+    [ "${#VALUES_OF[@]}" -ge 3 ]
+    grep -qF -- "$kind) _claude_ask_reply \"\$2\" ${VALUES_OF[*]} ;;" "$BASH_COMP"
+    grep -qF -- "'${VALUES_OF[0]}:${VALUES_TEXT[0]}'" "$ZSH_COMP"
   done
+  values_of effort
+  [ "${VALUES_OF[*]}" = "${EFFORT_LEVELS//,/}" ]
+  values_of model
+  [ "${VALUES_OF[*]}" = "${MODEL_ALIASES[*]}" ]
+  values_of theme
+  [ "${VALUES_OF[*]}" = "${THEMES[*]}" ]
+}
+
+@test "bash: ages for --prune, and the pages of --help" {
+  comp --prune ""
+  [ "${COMPREPLY[*]}" = "30d 8w 12h" ]
+  comp --help xh
+  [ "${COMPREPLY[*]}" = "xhigh" ]
+  comp --help = bub
+  [ "${COMPREPLY[*]}" = "bubbles" ]
 }
 
 @test "bash: shellcheck is clean" {
@@ -198,9 +216,29 @@ help_options() {
     source "$1"
     _claude-ask' zsh "$ZSH_COMP"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"[effort (thinking) level]:level:(low medium high xhigh max)"* ]]
-  [[ "$output" == *"--theme=[status bar theme]:theme:(minimal bubbles powerline)"* ]]
-  [[ "$output" == *"--resume=-["*"::session:_claude-ask_sessions"* ]]
+  [[ "$output" == *"--effort=[Effort (thinking) level]:LEVEL:_claude-ask_effort"* ]]
+  [[ "$output" == *"--theme=[Status bar theme]:THEME:_claude-ask_theme"* ]]
+  [[ "$output" == *"--resume=-["*"::ID|N:_claude-ask_sessions"* ]]
+  [[ "$output" == *"[Copy the answer's code blocks"* ]]
+}
+
+@test "zsh: real completion offers switches and values, described" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  cat > "$TEST_TEMP_DIR/comp.zsh" << 'ZSH'
+zmodload zsh/zpty
+zpty z "HISTFILE= SHELL_HISTORY=off TERM=dumb COLUMNS=200 zsh -f -i"
+send() { zpty -w z "$1" }
+send "PS1=; unset zle_bracketed_paste; stty cols 200 rows 60; autoload -Uz compinit; compinit -D -u; LISTMAX=1000"
+send "zstyle ':completion:*' verbose yes; source $1; print READY"
+zpty -r -m z x '*READY*READY*' 2>/dev/null
+zpty -w -n z "claude-ask $2"$'\t\t'
+repeat 30; do sleep 0.1; while zpty -r -t z x; do print -rn -- "$x"; done; done
+zpty -d z
+ZSH
+  run timeout 20 zsh -f "$TEST_TEMP_DIR/comp.zsh" "$ZSH_COMP" "--effort="
+  [[ "$output" == *xhigh*"Still more thinking than high"* ]]
+  run timeout 20 zsh -f "$TEST_TEMP_DIR/comp.zsh" "$ZSH_COMP" "--"
+  [[ "$output" == *"--manpage"*"Print the man page and exit"* ]]
 }
 
 @test "zsh: sourced it registers itself, autoloaded it completes" {
@@ -267,7 +305,11 @@ fish_complete() {
   fish_complete "claude-ask --theme=b"
   [[ "$output" == *"--theme=bubbles"* ]]
   fish_complete "claude-ask -e "
-  [[ "$output" == *xhigh* ]]
+  [[ "$output" == *xhigh$'\t'"Still more thinking than high"* ]]
+  fish_complete "claude-ask --split="
+  [[ "$output" == *"--split=auto"* ]]
+  fish_complete "claude-ask --help pow"
+  [[ "$output" == powerline* ]]
   fish_complete "claude-ask --completions "
   [[ "$output" == *bash* && "$output" == *fish* ]]
 }

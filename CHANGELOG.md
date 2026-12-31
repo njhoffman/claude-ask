@@ -6,8 +6,24 @@ All notable changes to claude-ask are recorded here, in the
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-31
+
+### Added
+
+- `--help VALUE` shows a page for a value a switch takes: effort levels, models, themes,
+  `--split` directions, `--prune` ages and shells (`--help high`, `--help powerline`).
+- A man page: `--manpage` prints it and `just install` installs it (`man claude-ask`).
+- The zsh and fish completions describe each value (`xhigh`: Still more thinking than
+  high), and `--prune` offers ages in every shell.
+- The README lists every switch, `--no-stream` and `--save-raw` among them.
+
 ### Changed
 
+- `--help` has a new layout: sections for usage, arguments, switches, environment, files
+  and examples, each example with its explanation. It wraps to `FZF_PREVIEW_COLUMNS`,
+  `COLUMNS` or the terminal, at most 100 columns (80 in a pipe), and `CLICOLOR_FORCE=1`
+  colors it in a pipe. `CLAUDE_ASK_COLUMNS` no longer sets its width.
+- A word after `--help` that has no page is an error; it was ignored.
 - A GitHub release is published only after the lint and tests pass on its tag.
 
 ## [0.16.3] - 2026-12-31

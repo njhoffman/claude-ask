@@ -2,80 +2,8 @@
 #
 # claude-ask - Ask Claude a question from the terminal with a styled status bar
 #
-# Usage: claude-ask [OPTIONS] ["question"]
-#
-# With no question (and a terminal on stdin) it opens a chat: each answer is followed by a "> " prompt for the next question in the same conversation. At the prompt, \e composes the question in $EDITOR; /effort [LEVEL] and /model [NAME] show or change the effort level and model for the next questions ("default" clears them); /yank [code [N]] copies the last answer or its code blocks; /help lists the rest, and Tab completes them; exit, quit or Ctrl-D ends the chat; Ctrl-C stops the current answer (at the prompt, it clears the line). Piped input is read as the question, or added after the one given; with -i the chat then goes on at the terminal. When stdout is not a terminal it gets only the answer.
-#
-# Options (--option=VALUE also works; short flags bundle: -ir):
-#   -i, --interactive        Keep the chat open after answering the question
-#   -r, --resume             Continue the most recent saved session (with a question: ask it there; without: chat there); it keeps the session's effort and model unless -e or -m is given
-#       --resume=ID|N        The same for the session that ID or N names (as for --session: a --history number, a name or a prefix)
-#   -e, --effort LEVEL       Effort (thinking) level: low, medium, high, xhigh, max (default: claude's own, from its settings)
-#   -m, --model MODEL        Model alias (opus, sonnet, haiku, fable) or full name
-#   -y, --yank               Copy the answer to the clipboard (and a tmux buffer); with no question, copy the last answer of the newest session (or of --session ID|N) and exit
-#   -Y, --yank-code[=N]      The same for the answer's code blocks (only the Nth)
-#       --split[=h|v]        Run in a new tmux pane, side by side (h) or one above the other (v), chosen from the pane's shape by default. With a question the answer goes there (and it stays as a chat) while you stay here; without, you chat there.
-#       --popup              Run in a tmux popup: a question's answer is paged and quitting the pager closes it; without one, a chat until /quit
-#       --theme THEME        Status bar theme: minimal, bubbles, powerline (default: minimal)
-#       --pager CMD          Pager command for markdown output, run with bash -c (default: nvcat --pager less; plain text if nvcat is missing)
-#       --no-pager           Disable pager, output raw text
-#       --demo-themes        Show example status bars for all themes and exit
-#       --demo-output        Simulate streaming with mock responses (small/medium/large) and exit
-#       --no-stream          Don't stream output; show status bar only, render markdown when complete
-#       --save-raw           Also save the raw JSON stream, as NAME.jsonl beside NAME.json
-#       --history[=N]        List saved sessions (only the newest N)
-#       --search TEXT        List the sessions with TEXT in a question or an answer, any case, with their --history numbers
-#       --delete ID|N        Delete a saved session, asking first
-#       --prune AGE          Delete sessions older than AGE (30d, 8w, 12h; a plain number is days), asking first
-#       --force              Do not ask; without a terminal, needed to delete at all
-#       --claude-arg WORD    One more word for claude's command line (repeat for each, so --claude-arg --add-dir --claude-arg ../src); -r keeps them and says which
-#       --session [ID|N]     View a saved session by name/id or index number
-#       --debug-log[=FILE]   Write debug messages to FILE (default: ~/.local/state/claude-ask/debug.log, or under XDG_STATE_HOME)
-#       --completions SHELL  Print the completion script for bash, zsh or fish: eval "$(claude-ask --completions bash)", source <(claude-ask --completions zsh), claude-ask --completions fish | source
-#       --version            Print the version and exit
-#   -h, --help               Show this help message
-#
-# Examples:
-#   claude-ask                                        # start a chat
-#   claude-ask "What is the capital of France?"
-#   claude-ask -i "Explain git rebase"                # answer, then keep chatting
-#   claude-ask -r "And with --onto?"                  # follow up in the last session
-#   claude-ask -r                                     # continue the last session as a chat
-#   claude-ask --resume=3                             # chat in the third newest session
-#   claude-ask -e high -m sonnet "Review this design"
-#   claude-ask -Y "A bash loop over lines of a file"  # copy the code
-#   claude-ask -y                                     # copy the last answer
-#   claude-ask --split "Explain this error"           # answer in a new pane
-#   claude-ask --popup                                # chat in a tmux popup
-#   git diff | claude-ask                             # piped input is the question
-#   git diff | claude-ask "Review this"               # or follows the question
-#   claude-ask "List 3 colors" > colors.txt           # just the answer, no bar in it
-#   claude-ask --theme powerline "Explain git rebase"
-#   claude-ask --demo-themes
-#   claude-ask --no-pager "List common bash shortcuts"
-#   claude-ask --history                              # list saved sessions
-#   claude-ask --session 1                            # view most recent session
-#   claude-ask --session git-bare                     # view session by name
-#   claude-ask --debug-log "What is 2+2?"             # enable debug logging
-#
-# Environment:
-#   SESSION_DIR                   Where sessions are saved (default: ~/.local/share/claude-ask/sessions, or under XDG_DATA_HOME)
-#   VISUAL, EDITOR                The editor for \e, with any arguments (default: vi)
-#   CLAUDE_ASK_BIN                The claude command to run (default: claude)
-#   CLAUDE_ASK_PAGER              The default pager command (default: nvcat --pager less)
-#   CLAUDE_ASK_EFFORT             The default effort level (-e overrides it)
-#   CLAUDE_ASK_MODEL              The default model (-m overrides it)
-#   CLAUDE_ASK_DEMO_DELAY         Seconds between demo frames (default: 0.08 themes, 0.03 output)
-#   CLAUDE_ASK_FORCE_INTERACTIVE  Chat even when stdin is not a terminal (tests)
-#   CLAUDE_ASK_FORCE_TTY          Draw as if stdout were a terminal (tests)
-#   CLAUDE_ASK_RENDER_EVERY       Milliseconds between pager runs while streaming (default: twice the time the last run took)
-#   NO_COLOR                      When set and not empty, no colors
-#   CLAUDE_ASK_COLORS             truecolor, 256, 16 or none (default: from COLORTERM and TERM)
-#   CLAUDE_ASK_ARGS               Words for claude's command line, quoted as in a shell
-#   CLAUDE_ASK_COLUMNS            The terminal width the status bar is fitted to (default: the terminal's own)
-#   CLAUDE_ASK_CLIPBOARD          Command that copies stdin, run with bash -c (default: wl-copy, xclip, xsel or pbcopy)
-#   CLAUDE_ASK_POPUP_SIZE         --popup's size, WIDTH or WIDTHxHEIGHT (default: 80%)
-#   CLAUDE_ASK_POPUP_PAGER        Pager for the answer in --popup (default: less -R -+F)
+# What --help, --manpage and --completions print comes from the lists under "Help,
+# man page and completions".
 set -euo pipefail
 
 # First, before anything bash 3.2 (macOS's own) would stumble on: mapfile,
@@ -192,113 +120,435 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-CLAUDE_ASK_VERSION="0.16.3"
+CLAUDE_ASK_VERSION="0.17.0"
 print_version() {
   printf 'claude-ask %s\n' "$CLAUDE_ASK_VERSION"
 }
 
-# --help: the header comment, in color at a terminal and fitted to its width.
-# Plain ANSI colors, which any depth of terminal shows, since the palette is not
-# set up yet here.
-usage() {
-  local text head opt env dim off cols="${CLAUDE_ASK_COLUMNS:-}" size
-  text=$(sed -n '2,/^$/s/^# \{0,1\}//p' "$0")
-  if [[ -t 1 && -z "${NO_COLOR:-}" && "${CLAUDE_ASK_COLORS:-}" != none && "${TERM:-}" != dumb ]]; then
-    head=$'\e[1;33m' opt=$'\e[36m' env=$'\e[32m' dim=$'\e[2m' off=$'\e[0m'
-    # The headings last: the ranges below look for them without their color
-    text=$(printf '%s\n' "$text" | sed -E \
-      -e "/^Options/,/^Examples/s~^( +)(-([^ ]| [^ ])*)~\1$opt\2$off~" \
-      -e "/^Examples/,/^Environment/s~(  +# .*)\$~$dim\1$off~" \
-      -e "/^Environment/,\$s~^  ([A-Z]([^ ]| [^ ])*)~  $env\1$off~" \
-      -e "s~^(Usage:)~$head\1$off~" \
-      -e "s~^((Options|Examples|Environment).*:)\$~$head\1$off~")
-  fi
-  if [[ -z "$cols" && -t 1 ]] && size=$(stty size 2> /dev/null < /dev/tty); then
-    cols="${size#* }"
-  fi
-  if [[ "$cols" =~ ^[1-9][0-9]*$ ]]; then
-    printf '%s\n' "$text" | awk -v cols="$cols" "$USAGE_WRAP_AWK"
-  else
-    printf '%s\n' "$text"
-  fi
-  exit 0
+# ---------------------------------------------------------------------------
+# Help, man page and completions, all from the lists here (help-format v1)
+# ---------------------------------------------------------------------------
+HELP_SUMMARY="Ask Claude a question from the terminal with a styled status bar"
+
+# help_switches CALLBACK: every switch, in --help's order, as
+#   CALLBACK SHORT LONG MODE PLACEHOLDER VALUES EXCLUDES DESCRIPTION
+# with - for none. MODE is how it takes a value: none, req (needed), opt (only
+# after =) or word (optional, after = or as the next word). VALUES is what
+# completes it: a kind of help_topics, topics, sessions, command or file. EXCLUDES
+# are the switches it makes pointless ("all": it prints something and exits;
+# "repeat": it can be given again). Allowed values and defaults go last, in
+# parentheses.
+help_switches() {
+  local themes="${THEMES[*]}" models="${MODEL_ALIASES[*]}"
+  "$1" -i --interactive none - - - "Keep the chat open after answering the question"
+  "$1" -r --resume opt "ID|N" sessions - "Continue the newest saved session, or the one named"
+  "$1" -e --effort req LEVEL effort - "Effort (thinking) level ($EFFORT_LEVELS; default: claude's own)"
+  "$1" -m --model req MODEL model - "Model alias or full name (${models// /, }; default: claude's own)"
+  "$1" -y --yank none - - "-Y --yank-code" "Copy the answer, or with no question the last saved one"
+  "$1" -Y --yank-code opt N - "-y --yank" "Copy the answer's code blocks, or only block N"
+  "$1" - --split opt DIR split --popup "Run in a new tmux pane (h, v, auto; default: auto)"
+  "$1" - --popup none - - --split "Run in a tmux popup"
+  "$1" - --theme req THEME theme - "Status bar theme (${themes// /, }; default: minimal)"
+  "$1" - --pager req CMD command --no-pager "Pager for the answer, run with bash -c (default: nvcat --pager less)"
+  "$1" - --no-pager none - - --pager "Print the answer as plain text"
+  "$1" - --no-stream none - - - "Show only the status bar until the answer is complete"
+  "$1" - --save-raw none - - - "Also save claude's raw JSON stream, as NAME.jsonl"
+  "$1" - --history opt N - - "List saved sessions, or only the newest N"
+  "$1" - --search req TEXT - - "List the sessions with TEXT in a question or an answer"
+  "$1" - --session word "ID|N" sessions - "View a saved session, or list them"
+  "$1" - --delete req "ID|N" sessions - "Delete a saved session, asking first"
+  "$1" - --prune req AGE age - "Delete sessions older than AGE, asking first (30d, 8w, 12h; a plain number is days)"
+  "$1" - --force none - - - "Delete without asking; needed when there is no terminal"
+  "$1" - --claude-arg req WORD - repeat "One more word for claude's command line; repeat for each"
+  "$1" - --debug-log opt FILE file - "Write debug messages to FILE (default: ~/.local/state/claude-ask/debug.log)"
+  "$1" - --demo-themes none - - - "Show example status bars for all themes and exit"
+  "$1" - --demo-output none - - - "Simulate streamed answers and exit"
+  "$1" - --completions req SHELL shell all "Print a completion script and exit (bash, zsh, fish)"
+  "$1" - --manpage none - - all "Print the man page and exit"
+  "$1" - --version none - - all "Print the version and exit"
+  "$1" -h --help word TOPIC topics all "Show this help, or the page of a switch's value, e.g. high"
 }
 
-# Wrap --help to cols: a paragraph at the left edge, and an option's or a
-# variable's description under where it starts. That is after the first two or
-# more spaces past the name, which no name has. With under 20 columns left there,
-# or a word that would not fit in them, it goes under a small indent instead, so
-# nothing runs back into the names. Examples stay whole: a wrapped command
-# would be a wrong one. Lengths are counted without color codes.
-# shellcheck disable=SC2016 # awk program
-USAGE_WRAP_AWK='
-  function visible(s) { gsub(/\033\[[0-9;]*m/, "", s); return length(s) }
-  function wrap(first, rest, indent, width,   n, words, i, line, pad) {
-    pad = sprintf("%" indent "s", "")
-    n = split(rest, words, " ")
-    line = first
-    used = visible(first)
-    for (i = 1; i <= n; i++) {
-      if (i > 1 && used + 1 + length(words[i]) > cols) {
-        print line
-        line = pad words[i]
-        used = indent + length(words[i])
-      } else if (i == 1) {
-        line = line words[i]
-        used += length(words[i])
-      } else {
-        line = line " " words[i]
-        used += 1 + length(words[i])
-      }
-    }
-    print line
-  }
-  {
-    plain = $0
-    gsub(/\033\[[0-9;]*m/, "", plain)
-    if (plain ~ /^Options/) { section = "list" }
-    else if (plain ~ /^Examples/) { section = "examples" }
-    else if (plain ~ /^Environment/) { section = "list" }
-    if (visible($0) <= cols || section == "examples" || plain ~ /^(Options|Environment)/) {
-      print
-    } else if (section == "list" && match($0, /[^ ]  +[^ ]/)) {
-      headlen = RSTART + RLENGTH - 2
-      first = substr($0, 1, headlen)
-      rest = substr($0, headlen + 1)
-      indent = visible(first)
-      longest = 0
-      n = split(rest, parts, " ")
-      for (w = 1; w <= n; w++) if (length(parts[w]) > longest) longest = length(parts[w])
-      if (cols - indent < 20 || longest > cols - indent) {
-        sub(/ +$/, "", first)
-        print first
-        wrap("        ", rest, 8, cols)
-      } else {
-        wrap(first, rest, indent, cols)
-      }
-    } else {
-      wrap("", $0, 0, cols)
-    }
-  }'
+# help_topics CALLBACK: every literal value a switch takes, as
+#   CALLBACK KIND VALUE SUMMARY DESCRIPTION
+# for the completions' lists and the pages of --help VALUE
+help_topics() {
+  local effort="The effort level sets how much claude thinks before and while it answers. It is passed on with every question of the conversation, and shown in the status bar."
+  local model="An alias, which claude resolves to a model of that family. The status bar shows the version that answered. A full model name works too."
+  local theme="The theme only changes how the status bar is drawn. /theme changes it in a chat."
+  local split="With a question the answer goes to the new pane, which stays open as a chat, while you stay here. Without one you chat there. Needs tmux."
+  local age="The age is counted from the time a session was saved. The sessions are listed first, and deleted only after you agree (or with --force)."
+  local shell="The script completes the switches, their values and saved session names. just install writes it where the shell looks."
+  "$1" effort low "The least thinking, for quick answers" "$effort"
+  "$1" effort medium "Moderate thinking" "$effort"
+  "$1" effort high "More thinking, for harder questions" "$effort"
+  "$1" effort xhigh "Still more thinking than high" "$effort"
+  "$1" effort max "The most thinking, and the slowest" "$effort"
+  "$1" model opus "Claude Opus" "$model"
+  "$1" model sonnet "Claude Sonnet" "$model"
+  "$1" model haiku "Claude Haiku" "$model"
+  "$1" model fable "Claude Fable" "$model"
+  "$1" theme minimal "Colored text with thin separators" "$theme It needs no special font."
+  "$1" theme bubbles "Rounded segments" "$theme It needs a Nerd Font."
+  "$1" theme powerline "Segments joined by arrows" "$theme It needs a Nerd Font."
+  "$1" split h "A pane beside this one" "$split"
+  "$1" split v "A pane below this one" "$split"
+  "$1" split auto "Beside or below, from this pane's shape" "$split It is beside when this pane is more than twice as wide as it is tall and each half keeps 80 columns."
+  "$1" age 30d "Older than 30 days" "$age"
+  "$1" age 8w "Older than 8 weeks" "$age"
+  "$1" age 12h "Older than 12 hours" "$age"
+  "$1" shell bash "Completion script for bash" "$shell"
+  "$1" shell zsh "Completion script for zsh" "$shell"
+  "$1" shell fish "Completion script for fish" "$shell"
+}
+HELP_KINDS=(effort model theme split age shell)
 
-# print_completions SHELL: the completion script for SHELL. They are all here,
-# so a script copied on its own can still print them. test/completion.bats runs
-# each against its real shell; a new option needs adding to all three.
-print_completions() {
+help_usages=(
+  'claude-ask [switches]'
+  'claude-ask [switches] "QUESTION"'
+  'COMMAND | claude-ask [switches] ["QUESTION"]'
+)
+help_description=(
+  "With no question it opens a chat: each answer is followed by a \"> \" prompt for the next question in the same conversation. /help lists the commands of the prompt and Tab completes them; Ctrl-C stops an answer, and exit or Ctrl-D ends the chat."
+  "Piped input is the question, or goes after the one given. When stdout is not a terminal it gets only the answer."
+  "Short switches can be bundled (-ir), and --switch=VALUE can be written --switch VALUE where the value is not optional."
+)
+# help_arguments, help_environment, help_files, help_examples CALLBACK: two columns
+help_arguments() {
+  "$1" QUESTION "What to ask, as one argument or several words"
+  "$1" "ID | N" "A saved session: its name, the start of one, or its number in --history"
+}
+help_environment() {
+  "$1" SESSION_DIR "Where sessions are saved"
+  "$1" "VISUAL, EDITOR" "The editor for \\e, with any arguments (default: vi)"
+  "$1" NO_COLOR "When set and not empty, no colors"
+  "$1" CLICOLOR_FORCE "When 1, this help is colored in a pipe too"
+  "$1" CLAUDE_ASK_BIN "The claude command to run (default: claude)"
+  "$1" CLAUDE_ASK_ARGS "Words for claude's command line, quoted as in a shell"
+  "$1" CLAUDE_ASK_EFFORT "The default effort level"
+  "$1" CLAUDE_ASK_MODEL "The default model"
+  "$1" CLAUDE_ASK_PAGER "The default pager command (default: nvcat --pager less)"
+  "$1" CLAUDE_ASK_COLORS "Color depth (truecolor, 256, 16, none; default: from COLORTERM and TERM)"
+  "$1" CLAUDE_ASK_COLUMNS "The width the status bar is fitted to (default: the terminal's)"
+  "$1" CLAUDE_ASK_CLIPBOARD "Command that copies stdin, run with bash -c (default: wl-copy, xclip, xsel or pbcopy)"
+  "$1" CLAUDE_ASK_POPUP_SIZE "Size of --popup, WIDTH or WIDTHxHEIGHT (default: 80%)"
+  "$1" CLAUDE_ASK_POPUP_PAGER "Pager for the answer in --popup (default: less -R -+F)"
+  "$1" CLAUDE_ASK_RENDER_EVERY "Milliseconds between pager runs while streaming (default: twice the last run's time)"
+  "$1" CLAUDE_ASK_DEMO_DELAY "Seconds between demo frames (default: 0.08 themes, 0.03 output)"
+  "$1" CLAUDE_ASK_FORCE_INTERACTIVE "Chat even when stdin is not a terminal, for tests"
+  "$1" CLAUDE_ASK_FORCE_TTY "Draw as if stdout were a terminal, for tests"
+}
+# shellcheck disable=SC2088 # shown as it is
+help_files() {
+  "$1" "~/.local/share/claude-ask/sessions/" "Saved sessions, one JSON file each"
+  "$1" "~/.local/state/claude-ask/history" "Questions, for the prompt's up arrow"
+}
+help_examples() {
+  "$1" 'claude-ask "Explain git rebase"' "Ask one question"
+  "$1" 'claude-ask' "Start a chat"
+  "$1" 'claude-ask -r "And with --onto?"' "Follow up in the newest session"
+  "$1" 'git diff | claude-ask -e high "Review this"' "Ask about piped input, with more thinking"
+  "$1" 'claude-ask -Y "A bash loop over lines of a file"' "Ask, and copy the code in the answer"
+}
+
+# topic_forms KIND VALUE: the usage line (TOPIC_USAGE) and the examples
+# (TOPIC_EXAMPLES: command, explanation, ...) of a value's page
+# shellcheck disable=SC2016 # commands to show, not run
+topic_forms() {
   case "$1" in
-    bash)
-      cat << 'CLAUDE_ASK_COMPLETION'
+    effort)
+      TOPIC_USAGE="claude-ask --effort=$2 [\"QUESTION\"]"
+      TOPIC_EXAMPLES=("claude-ask -e $2 \"Review this design\"" "Ask one question at this level"
+        "claude-ask -r -e $2" "Continue the newest session at this level")
+      ;;
+    model)
+      TOPIC_USAGE="claude-ask --model=$2 [\"QUESTION\"]"
+      TOPIC_EXAMPLES=("claude-ask -m $2 \"Explain git rebase\"" "Ask this model one question"
+        "claude-ask -r -m $2" "Continue the newest session with this model")
+      ;;
+    theme)
+      TOPIC_USAGE="claude-ask --theme=$2 [\"QUESTION\"]"
+      TOPIC_EXAMPLES=("claude-ask --theme=$2 \"Explain git rebase\"" "Ask with this status bar"
+        "claude-ask --demo-themes" "Compare the themes without asking anything")
+      ;;
+    split)
+      TOPIC_USAGE="claude-ask --split=$2 [\"QUESTION\"]"
+      TOPIC_EXAMPLES=("claude-ask --split=$2 \"Explain git rebase\"" "Answer in the new pane"
+        "claude-ask --split=$2" "Chat in the new pane")
+      ;;
+    age)
+      TOPIC_USAGE="claude-ask --prune=$2 [--force]"
+      TOPIC_EXAMPLES=("claude-ask --prune=$2" "List the sessions this old, and ask before deleting them"
+        "claude-ask --history" "See every session and its age first")
+      ;;
+    shell)
+      TOPIC_USAGE="claude-ask --completions=$2"
+      case "$2" in
+        bash) TOPIC_EXAMPLES=('eval "$(claude-ask --completions bash)"' "Load it, in ~/.bashrc") ;;
+        zsh) TOPIC_EXAMPLES=('source <(claude-ask --completions zsh)' "Load it, in ~/.zshrc after compinit") ;;
+        fish) TOPIC_EXAMPLES=('claude-ask --completions fish | source' "Load it, in config.fish") ;;
+      esac
+      ;;
+  esac
+}
+
+# help_setup: HELP_COLS, and the colors: at a terminal, or with
+# CLICOLOR_FORCE=1 for a preview's pipe. Plain ANSI colors, which any depth of
+# terminal shows, since the palette is not set up yet here.
+help_setup() {
+  local size
+  HELP_COLS="${FZF_PREVIEW_COLUMNS:-${COLUMNS:-}}"
+  if [[ ! "$HELP_COLS" =~ ^[1-9][0-9]{0,5}$ ]]; then
+    HELP_COLS=80
+    if [[ -t 1 ]]; then
+      # Through fd 3: in $(...) stdout is the pipe
+      { size=$(stty size <&3 2> /dev/null) || size=""; } 3>&1
+      if [[ "$size" =~ \ ([1-9][0-9]*)$ ]]; then HELP_COLS="${BASH_REMATCH[1]}"; fi
+    fi
+  fi
+  if ((HELP_COLS > 100)); then HELP_COLS=100; fi
+  H_HEAD="" H_NAME="" H_ARG="" H_DIM="" H_OFF=""
+  if [[ -n "${NO_COLOR:-}" || "${CLAUDE_ASK_COLORS:-}" == none ]]; then return 0; fi
+  if [[ "${CLICOLOR_FORCE:-}" == 1 || (-t 1 && "${TERM:-dumb}" != dumb) ]]; then
+    H_HEAD=$'\e[1m' H_NAME=$'\e[36m' H_ARG=$'\e[4m' H_DIM=$'\e[2m' H_OFF=$'\e[0m'
+  fi
+}
+
+# help_wrap FIRST USED INDENT TEXT: print FIRST (USED columns wide) and TEXT
+# after it, wrapped to HELP_COLS with the other lines at INDENT. A last part in
+# parentheses, the allowed values and default, is dim.
+help_wrap() {
+  local line="$1" used="$2" indent="$3" text="$4" pad word dim_from=-1 i lead
+  local -a words main
+  printf -v pad '%*s' "$indent" ''
+  read -ra words <<< "$text"
+  if [[ "$text" =~ ^(.*[^ ])\ \([^\(\)]*\)$ ]]; then
+    read -ra main <<< "${BASH_REMATCH[1]}"
+    dim_from=${#main[@]}
+  fi
+  for i in "${!words[@]}"; do
+    word="${words[i]}"
+    lead=" "
+    if ((i == 0)); then
+      lead=""
+    elif ((used + 1 + ${#word} > HELP_COLS)); then
+      if ((dim_from >= 0 && i > dim_from)); then line+="$H_OFF"; fi
+      printf '%s\n' "$line"
+      line="$pad" used=$indent lead=""
+      if ((dim_from >= 0 && i > dim_from)); then line+="$H_DIM"; fi
+    fi
+    line+="$lead"
+    if ((i == dim_from)); then line+="$H_DIM"; fi
+    line+="$word"
+    used=$((used + ${#lead} + ${#word}))
+  done
+  if ((dim_from >= 0)); then line+="$H_OFF"; fi
+  printf '%s\n' "$line"
+}
+
+# A table is gathered with help_row (or help_switch_row), then printed with its
+# descriptions in one column. With under 20 columns left for them, or a word
+# that would not fit there, they go under the names, at a small indent.
+help_row() { # NAME DESCRIPTION [COLORED NAME]
+  HELP_NAMES+=("$1")
+  HELP_TEXTS+=("$2")
+  HELP_COLORED+=("${3-$H_NAME$1$H_OFF}")
+  if ((${#1} > HELP_WIDEST)); then HELP_WIDEST=${#1}; fi
+}
+help_switch_row() {
+  local name="$2" arg="" lead="    "
+  if [[ "$1" != - ]]; then lead="$1, "; fi
+  case "$3" in
+    req) arg="=$4" ;;
+    opt | word) arg="[=$4]" ;;
+  esac
+  help_row "$lead$name$arg" "$7" "$H_NAME$lead$name$H_OFF${arg:+$H_ARG$arg$H_OFF}"
+}
+help_table() { # HEADING LIST ROW
+  local i indent gap word under
+  HELP_NAMES=() HELP_TEXTS=() HELP_COLORED=() HELP_WIDEST=0
+  "$2" "$3"
+  indent=$((HELP_WIDEST + 4))
+  printf '\n%s%s:%s\n' "$H_HEAD" "$1" "$H_OFF"
+  for i in "${!HELP_NAMES[@]}"; do
+    under=$((HELP_COLS - indent < 20))
+    # shellcheck disable=SC2086,SC2043 # its words; none has a glob character
+    for word in ${HELP_TEXTS[i]}; do
+      if ((${#word} > HELP_COLS - indent)); then under=1; fi
+    done
+    if ((under)); then
+      printf '  %s\n' "${HELP_COLORED[i]}"
+      help_wrap "        " 8 8 "${HELP_TEXTS[i]}"
+    else
+      printf -v gap '%*s' $((HELP_WIDEST - ${#HELP_NAMES[i]} + 2)) ''
+      help_wrap "  ${HELP_COLORED[i]}$gap" "$indent" "$indent" "${HELP_TEXTS[i]}"
+    fi
+  done
+}
+help_example() { # COMMAND EXPLANATION
+  printf '  %s\n' "$1"
+  help_wrap "      " 6 6 "$2"
+}
+
+# usage [TOPIC]: print --help, or the page of a switch's value
+usage() {
+  local i
+  help_setup
+  if [[ -n "${1:-}" ]]; then
+    usage_topic "$1"
+    return
+  fi
+  printf '%sclaude-ask%s - %s\n\n%sUsage:%s\n' "$H_NAME" "$H_OFF" "$HELP_SUMMARY" "$H_HEAD" "$H_OFF"
+  printf '  %s\n' "${help_usages[@]}"
+  printf '\n%sDescription:%s\n' "$H_HEAD" "$H_OFF"
+  for i in "${!help_description[@]}"; do
+    if ((i > 0)); then printf '\n'; fi
+    help_wrap "  " 2 2 "${help_description[i]}"
+  done
+  help_table Arguments help_arguments help_row
+  help_table Switches help_switches help_switch_row
+  help_table Environment help_environment help_row
+  help_table Files help_files help_row
+  printf '\n%sExamples:%s\n' "$H_HEAD" "$H_OFF"
+  help_examples help_example
+}
+
+find_topic() {
+  if [[ "$2" == "$HELP_TOPIC" ]]; then TOPIC=("$@"); fi
+}
+usage_topic() {
+  local i HELP_TOPIC="$1"
+  local -a TOPIC=() TOPIC_EXAMPLES=()
+  local TOPIC_USAGE=""
+  help_topics find_topic
+  if ((${#TOPIC[@]} == 0)); then
+    echo "Error: no help page for \"$1\"; claude-ask --help lists the values that have one" >&2
+    return 1
+  fi
+  topic_forms "${TOPIC[0]}" "${TOPIC[1]}"
+  printf '%sclaude-ask %s%s - %s\n\n' "$H_NAME" "${TOPIC[1]}" "$H_OFF" "${TOPIC[2]}"
+  printf '%sUsage:%s\n  %s\n\n%sDescription:%s\n' "$H_HEAD" "$H_OFF" "$TOPIC_USAGE" "$H_HEAD" "$H_OFF"
+  help_wrap "  " 2 2 "${TOPIC[3]}"
+  printf '\n%sExamples:%s\n' "$H_HEAD" "$H_OFF"
+  for ((i = 0; i < ${#TOPIC_EXAMPLES[@]}; i += 2)); do
+    help_example "${TOPIC_EXAMPLES[i]}" "${TOPIC_EXAMPLES[i + 1]}"
+  done
+}
+
+# --manpage: the same lists as roff
+roff() { # OUT TEXT: escaped for a line of its own
+  local _t="${2//\\/\\e}"
+  _t="${_t//-/\\-}"
+  _t="${_t//\'/\\(aq}"
+  if [[ "$_t" == .* ]]; then _t="\\&$_t"; fi
+  printf -v "$1" '%s' "$_t"
+}
+man_row() {
+  local name text
+  roff name "$1"
+  roff text "$2"
+  printf '.TP\n.B %s\n%s\n' "$name" "$text"
+}
+man_switch() {
+  local arg=""
+  case "$3" in
+    req) arg="=$4" ;;
+    opt | word) arg="[=$4]" ;;
+  esac
+  if [[ "$1" == - ]]; then man_row "$2$arg" "$7"; else man_row "$1, $2$arg" "$7"; fi
+}
+print_manpage() {
+  local text line
+  roff text "$HELP_SUMMARY"
+  printf '.TH CLAUDE\\-ASK 1 "" "claude\\-ask %s" "User Commands"\n' "$CLAUDE_ASK_VERSION"
+  printf '.SH NAME\nclaude\\-ask \\- %s\n.SH SYNOPSIS\n.nf\n' "$text"
+  for line in "${help_usages[@]}"; do
+    roff text "$line"
+    printf '%s\n' "$text"
+  done
+  printf '.fi\n.SH DESCRIPTION\n'
+  for line in "${help_description[@]}"; do
+    roff text "$line"
+    printf '.PP\n%s\n' "$text"
+  done
+  printf '.SH ARGUMENTS\n'
+  help_arguments man_row
+  printf '.SH OPTIONS\n'
+  help_switches man_switch
+  printf '.SH VALUES\n'
+  help_topics man_value
+  printf '.SH ENVIRONMENT\n'
+  help_environment man_row
+  printf '.SH FILES\n'
+  help_files man_row
+  printf '.SH EXAMPLES\n'
+  help_examples man_row
+}
+man_value() {
+  local switch="--$1"
+  case "$1" in
+    age) switch=--prune ;;
+    shell) switch=--completions ;;
+  esac
+  man_row "$switch=$2" "$3"
+}
+
+# ---------------------------------------------------------------------------
+# --completions: each shell's script, its switches and values filled in from
+# help_switches and help_topics. Bash alone, so a copy of the script can print
+# them. test/completion.bats runs each against its real shell.
+# ---------------------------------------------------------------------------
+
+# values_of KIND: the values help_topics has for KIND, in VALUES_OF and what each
+# is in VALUES_TEXT
+add_value() {
+  if [[ "$1" == "$VALUES_KIND" ]]; then
+    VALUES_OF+=("$2")
+    VALUES_TEXT+=("$3")
+  fi
+}
+values_of() {
+  VALUES_KIND="$1" VALUES_OF=() VALUES_TEXT=()
+  help_topics add_value
+}
+
+# short_text OUT DESCRIPTION: without the values and default in parentheses,
+# which the lists offer themselves
+short_text() {
+  local _s="$2"
+  if [[ "$_s" =~ ^(.*[^ ])\ \([^\(\)]*\)$ ]]; then _s="${BASH_REMATCH[1]}"; fi
+  printf -v "$1" '%s' "$_s"
+}
+
+bash_switch() {
+  if [[ "$1" != - ]]; then BASH_OPTIONS+=" $1"; fi
+  BASH_OPTIONS+=" $2"
+  if [[ "$3" != none ]]; then BASH_OPTIONS+=" $2="; fi
+  if [[ "$5" == - ]]; then return 0; fi
+  BASH_AFTER_EQUALS+="      $2) _claude_ask_values $5 \"\$cur\" ;;"$'\n'
+  local names="$2"
+  if [[ "$1" != - ]]; then names="$1 | $2"; fi
+  if [[ "$3" == req ]]; then
+    BASH_AFTER_WORD+="    $names)"$'\n'"      _claude_ask_values $5 \"\$cur\""$'\n'"      return 0"$'\n'"      ;;"$'\n'
+  elif [[ "$3" == word ]]; then
+    BASH_AFTER_WORD+="    $names)"$'\n'"      if [[ \"\$cur\" != -* ]]; then"$'\n'"        _claude_ask_values $5 \"\$cur\""$'\n'"        return 0"$'\n'"      fi"$'\n'"      ;;"$'\n'
+  fi
+}
+# shellcheck disable=SC2016 # code for the completion script
+print_bash_completion() {
+  local BASH_OPTIONS="" BASH_AFTER_EQUALS="" BASH_AFTER_WORD="" kind
+  local -a VALUES_OF VALUES_TEXT all=()
+  local VALUES_KIND
+  help_switches bash_switch
+  cat << 'CLAUDE_ASK_COMPLETION'
 # bash completion for claude-ask: eval "$(claude-ask --completions bash)", or
 # save it as ${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/claude-ask
 
-_claude_ask_options="-i --interactive -r --resume --resume= -e --effort --effort=
-  -m --model --model= -y --yank -Y --yank-code --yank-code= --split --split= --popup
-  --theme --theme= --pager --pager= --no-pager --demo-themes --demo-output --no-stream
-  --save-raw --history --history= --session --session= --search --search= --delete --delete=
-  --prune --prune= --force --claude-arg --claude-arg= --debug-log --debug-log= --completions --completions=
-  --version -h --help"
+CLAUDE_ASK_COMPLETION
+  printf '_claude_ask_options="%s"\n' "${BASH_OPTIONS# }"
+  cat << 'CLAUDE_ASK_COMPLETION'
 
-# Saved session names (for --session and --resume=)
+# Saved session names
 _claude_ask_sessions() {
   local dir="${SESSION_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/claude-ask/sessions}" f name
   for f in "$dir"/*.json; do
@@ -319,9 +569,29 @@ _claude_ask_reply() {
   done
 }
 
+# _claude_ask_values KIND WORD: complete WORD as a value of that kind
+_claude_ask_values() {
+  local -a names
+  case "$1" in
+    sessions)
+      mapfile -t names < <(_claude_ask_sessions)
+      _claude_ask_reply "$2" "${names[@]}"
+      ;;
+    command) mapfile -t COMPREPLY < <(compgen -c -- "$2") ;;
+    file) mapfile -t COMPREPLY < <(compgen -f -- "$2") ;;
+CLAUDE_ASK_COMPLETION
+  for kind in "${HELP_KINDS[@]}"; do
+    values_of "$kind"
+    all+=("${VALUES_OF[@]}")
+    printf '    %s) _claude_ask_reply "$2" %s ;;\n' "$kind" "${VALUES_OF[*]}"
+  done
+  printf '    topics) _claude_ask_reply "$2" %s ;;\n' "${all[*]}"
+  cat << 'CLAUDE_ASK_COMPLETION'
+  esac
+}
+
 _claude_ask() {
   local cur="${COMP_WORDS[COMP_CWORD]}" prev="" opt=""
-  local -a names
   if ((COMP_CWORD > 0)); then prev="${COMP_WORDS[COMP_CWORD - 1]}"; fi
 
   # bash splits --opt=value at the = (COMP_WORDBREAKS): "--opt" "=" "value"
@@ -337,50 +607,18 @@ _claude_ask() {
   fi
   if [[ -n "$opt" ]]; then
     case "$opt" in
-      --resume | --session | --delete)
-        mapfile -t names < <(_claude_ask_sessions)
-        _claude_ask_reply "$cur" "${names[@]}"
-        ;;
-      --split) _claude_ask_reply "$cur" h v auto ;;
-      --completions) _claude_ask_reply "$cur" bash zsh fish ;;
-      --effort) _claude_ask_reply "$cur" low medium high xhigh max ;;
-      --model) _claude_ask_reply "$cur" opus sonnet haiku fable ;;
-      --theme) _claude_ask_reply "$cur" minimal bubbles powerline ;;
-      --pager) mapfile -t COMPREPLY < <(compgen -c -- "$cur") ;;
-      --debug-log) mapfile -t COMPREPLY < <(compgen -f -- "$cur") ;;
+CLAUDE_ASK_COMPLETION
+  printf '%s' "$BASH_AFTER_EQUALS"
+  cat << 'CLAUDE_ASK_COMPLETION'
       *) COMPREPLY=() ;;
     esac
     return 0
   fi
 
   case "$prev" in
-    -e | --effort)
-      _claude_ask_reply "$cur" low medium high xhigh max
-      return 0
-      ;;
-    -m | --model)
-      _claude_ask_reply "$cur" opus sonnet haiku fable
-      return 0
-      ;;
-    --theme)
-      _claude_ask_reply "$cur" minimal bubbles powerline
-      return 0
-      ;;
-    --completions)
-      _claude_ask_reply "$cur" bash zsh fish
-      return 0
-      ;;
-    --pager)
-      mapfile -t COMPREPLY < <(compgen -c -- "$cur")
-      return 0
-      ;;
-    --session | --delete)
-      if [[ "$cur" != -* ]]; then
-        mapfile -t names < <(_claude_ask_sessions)
-        _claude_ask_reply "$cur" "${names[@]}"
-        return 0
-      fi
-      ;;
+CLAUDE_ASK_COMPLETION
+  printf '%s' "$BASH_AFTER_WORD"
+  cat << 'CLAUDE_ASK_COMPLETION'
   esac
 
   if [[ "$cur" == -* ]]; then
@@ -399,15 +637,59 @@ _claude_ask() {
 
 complete -F _claude_ask claude-ask
 CLAUDE_ASK_COMPLETION
+}
+
+# One _arguments spec for each form of a switch; zsh lists forms with the same
+# description on one line
+# shellcheck disable=SC1003 # a quote inside single quotes
+zsh_switch() {
+  local text label="$4" action=" " excl value="" q="'\\''"
+  short_text text "$7"
+  text="${text//\[/\\[}"
+  text="${text//\]/\\]}"
+  text="${text//\'/$q}"
+  case "$5" in
+    -) ;;
+    command) action="_command_names -e" ;;
+    file) action=_files ;;
+    *) action="_claude-ask_$5" ;;
+  esac
+  case "$6" in
+    all) excl="(- *)" ;;
+    repeat) excl="*" ;;
+    *)
+      excl="$2"
+      if [[ "$1" != - ]]; then excl="$1 $2"; fi
+      if [[ "$6" != - ]]; then excl+=" $6"; fi
+      excl="($excl)"
       ;;
-    zsh)
-      cat << 'CLAUDE_ASK_COMPLETION'
+  esac
+  case "$3" in
+    req) value=":$label:$action" ;;
+    opt | word) value="::$label:$action" ;;
+  esac
+  if [[ "$1" != - ]]; then
+    if [[ "$3" == opt ]]; then
+      printf " \\\\\n    '%s%s[%s]'" "$excl" "$1" "$text"
+    else
+      printf " \\\\\n    '%s%s[%s]%s'" "$excl" "$1" "$text" "$value"
+    fi
+  fi
+  case "$3" in
+    none) printf " \\\\\n    '%s%s[%s]'" "$excl" "$2" "$text" ;;
+    req | word) printf " \\\\\n    '%s%s=[%s]%s'" "$excl" "$2" "$text" "$value" ;;
+    opt) printf " \\\\\n    '%s%s=-[%s]%s'" "$excl" "$2" "$text" "$value" ;;
+  esac
+}
+print_zsh_completion() {
+  local kind i q="'\\''" VALUES_KIND
+  local -a VALUES_OF VALUES_TEXT
+  cat << 'CLAUDE_ASK_COMPLETION'
 #compdef claude-ask
 # zsh completion for claude-ask: source <(claude-ask --completions zsh), or save
 # it as _claude-ask in a directory on fpath
 
-# Saved session names (for --session and --resume=), newest first, as
-# --history numbers them
+# Saved session names, newest first, as --history numbers them
 _claude-ask_sessions() {
   local dir=${SESSION_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/claude-ask/sessions}
   local -a files names
@@ -416,42 +698,22 @@ _claude-ask_sessions() {
   _describe -V -t sessions 'saved session' names
 }
 
-_claude-ask() {
-  local -a efforts=(low medium high xhigh max)
-  local -a models=(opus sonnet haiku fable)
-  local -a themes=(minimal bubbles powerline)
-
-  _arguments -s -S \
-    '(-i --interactive)'{-i,--interactive}'[keep the chat open after the answer]' \
-    '(--resume)-r[continue the newest saved session]' \
-    '(-r)--resume=-[continue the newest saved session, or the one named]::session:_claude-ask_sessions' \
-    "(--effort)-e[effort (thinking) level]:level:($efforts)" \
-    "(-e)--effort=[effort (thinking) level]:level:($efforts)" \
-    "(--model)-m[model alias or full name]:model:($models)" \
-    "(-m)--model=[model alias or full name]:model:($models)" \
-    '(-y --yank -Y --yank-code)'{-y,--yank}'[copy the answer to the clipboard]' \
-    '(-y --yank --yank-code)-Y[copy the code blocks of the answer]' \
-    '(-y --yank -Y)--yank-code=-[copy the code blocks of the answer (only the Nth)]::block number: ' \
-    '(--popup)--split=-[run in a new tmux pane]::direction:((h\:side\ by\ side v\:one\ above\ the\ other auto\:from\ the\ shape\ of\ the\ pane))' \
-    '(--split)--popup[run in a tmux popup]' \
-    "--theme=[status bar theme]:theme:($themes)" \
-    '(--no-pager)--pager=[pager command, run with bash -c]:pager command:_command_names -e' \
-    '(--pager)--no-pager[print plain text, no pager]' \
-    '--demo-themes[show example status bars and exit]' \
-    '--demo-output[simulate streamed answers and exit]' \
-    '--no-stream[show the answer when it is complete]' \
-    '--save-raw[also save the raw JSON stream]' \
-    '--history=-[list saved sessions (only the newest N)]::number: ' \
-    '--search=[list sessions with this text]:text: ' \
-    '--delete=[delete a saved session]:session:_claude-ask_sessions' \
-    '--prune=[delete sessions older than this]:age (30d, 8w, 12h): ' \
-    '--force[do not ask before deleting]' \
-    '*--claude-arg=[one more word for the claude command line]:word: ' \
-    '--session=[view a saved session]::session:_claude-ask_sessions' \
-    '--debug-log=-[write debug messages to a file]::file:_files' \
-    '(- *)--completions=[print a completion script and exit]:shell:(bash zsh fish)' \
-    '(- *)--version[print the version and exit]' \
-    '(- *)'{-h,--help}'[show the help and exit]' \
+CLAUDE_ASK_COMPLETION
+  for kind in "${HELP_KINDS[@]}"; do
+    values_of "$kind"
+    printf '_claude-ask_%s() {\n  local -a values=(\n' "$kind"
+    for i in "${!VALUES_OF[@]}"; do
+      printf "    '%s:%s'\n" "${VALUES_OF[i]}" "${VALUES_TEXT[i]//\'/$q}"
+    done
+    printf "  )\n  _describe -V -t %s '%s' values\n}\n\n" "$kind" "$kind"
+  done
+  # The pages --help has: all of them, each kind in its own group
+  printf '_claude-ask_topics() {\n  local ret=1\n'
+  printf '  _claude-ask_%s && ret=0\n' "${HELP_KINDS[@]}"
+  printf '  return ret\n}\n\n_claude-ask() {\n  _arguments -s -S'
+  help_switches zsh_switch
+  cat << 'CLAUDE_ASK_COMPLETION'
+ \
     '*::question: '
 }
 
@@ -463,14 +725,38 @@ else
   compdef _claude-ask claude-ask
 fi
 CLAUDE_ASK_COMPLETION
+}
+
+fish_switch() {
+  local text line="complete -c claude-ask" flags="" values=""
+  short_text text "$7"
+  text="${text//\'/\\\'}"
+  case "$5" in
+    -) if [[ "$3" == req ]]; then flags=" -x"; fi ;;
+    file) flags=" -r -F" ;;
+    command) flags=" -x -a '(__fish_complete_command)'" ;;
+    sessions) flags=" -x -k -a '(__claude_ask_sessions)'" ;;
+    *)
+      values=" -k -a '(__claude_ask_$5)'"
+      if [[ "$3" != opt ]]; then flags=" -x$values"; else flags=" -f$values"; fi
       ;;
-    fish)
-      cat << 'CLAUDE_ASK_COMPLETION'
+  esac
+  # A short form of a switch whose value is optional takes none
+  if [[ "$1" != - && "$3" == opt ]]; then
+    printf "%s -s %s -d '%s'\n" "$line" "${1#-}" "$text"
+  elif [[ "$1" != - ]]; then
+    line+=" -s ${1#-}"
+  fi
+  printf "%s -l %s%s -d '%s'\n" "$line" "${2#--}" "$flags" "$text"
+}
+print_fish_completion() {
+  local kind i VALUES_KIND
+  local -a VALUES_OF VALUES_TEXT
+  cat << 'CLAUDE_ASK_COMPLETION'
 # fish completion for claude-ask: claude-ask --completions fish | source, or save
 # it as ${XDG_CONFIG_HOME:-~/.config}/fish/completions/claude-ask.fish
 
-# Saved session names (for --session, --resume and --delete), newest first, as
-# --history numbers them
+# Saved session names, newest first, as --history numbers them
 function __claude_ask_sessions
     set -l dir $SESSION_DIR
     if test -z "$dir"
@@ -481,38 +767,26 @@ function __claude_ask_sessions
     command ls -t -- $dir 2>/dev/null | string match '*.json' | string replace -r '\.json$' ''
 end
 
-# The rest of the line is the question, not file names
-complete -c claude-ask -f
-
-complete -c claude-ask -s i -l interactive -d 'Keep the chat open after the answer'
-complete -c claude-ask -s r -d 'Continue the newest saved session'
-complete -c claude-ask -l resume -x -k -a '(__claude_ask_sessions)' -d 'Continue a saved session'
-complete -c claude-ask -s e -l effort -x -a 'low medium high xhigh max' -d 'Effort (thinking) level'
-complete -c claude-ask -s m -l model -x -a 'opus sonnet haiku fable' -d 'Model alias or full name'
-complete -c claude-ask -s y -l yank -d 'Copy the answer to the clipboard'
-complete -c claude-ask -s Y -l yank-code -d 'Copy the code blocks of the answer'
-complete -c claude-ask -l split -f -a 'h v auto' -d 'Run in a new tmux pane'
-complete -c claude-ask -l popup -d 'Run in a tmux popup'
-complete -c claude-ask -l theme -x -a 'minimal bubbles powerline' -d 'Status bar theme'
-complete -c claude-ask -l pager -x -a '(__fish_complete_command)' -d 'Pager command, run with bash -c'
-complete -c claude-ask -l no-pager -d 'Print plain text, no pager'
-complete -c claude-ask -l demo-themes -d 'Show example status bars and exit'
-complete -c claude-ask -l demo-output -d 'Simulate streamed answers and exit'
-complete -c claude-ask -l no-stream -d 'Show the answer when it is complete'
-complete -c claude-ask -l save-raw -d 'Also save the raw JSON stream'
-complete -c claude-ask -l history -d 'List saved sessions'
-complete -c claude-ask -l session -x -k -a '(__claude_ask_sessions)' -d 'View a saved session'
-complete -c claude-ask -l search -x -d 'List sessions with this text'
-complete -c claude-ask -l delete -x -k -a '(__claude_ask_sessions)' -d 'Delete a saved session'
-complete -c claude-ask -l prune -x -a '30d 8w 12h' -d 'Delete sessions older than this'
-complete -c claude-ask -l force -d 'Do not ask before deleting'
-complete -c claude-ask -l claude-arg -x -d 'One more word for the claude command line'
-complete -c claude-ask -l debug-log -r -F -d 'Write debug messages to a file'
-complete -c claude-ask -l completions -x -a 'bash zsh fish' -d 'Print a completion script and exit'
-complete -c claude-ask -l version -d 'Print the version and exit'
-complete -c claude-ask -s h -l help -d 'Show the help and exit'
 CLAUDE_ASK_COMPLETION
-      ;;
+  for kind in "${HELP_KINDS[@]}"; do
+    values_of "$kind"
+    printf 'function __claude_ask_%s\n' "$kind"
+    for i in "${!VALUES_OF[@]}"; do
+      printf "    printf '%%s\\\\t%%s\\\\n' '%s' '%s'\n" "${VALUES_OF[i]}" "${VALUES_TEXT[i]//\'/\\\'}"
+    done
+    printf 'end\n\n'
+  done
+  printf 'function __claude_ask_topics\n'
+  printf '    __claude_ask_%s\n' "${HELP_KINDS[@]}"
+  printf 'end\n\n# The rest of the line is the question, not file names\ncomplete -c claude-ask -f\n\n'
+  help_switches fish_switch
+}
+
+print_completions() {
+  case "$1" in
+    bash) print_bash_completion ;;
+    zsh) print_zsh_completion ;;
+    fish) print_fish_completion ;;
     *)
       echo "Error: --completions takes bash, zsh or fish" >&2
       exit 1
@@ -528,7 +802,7 @@ is_theme() {
 POSITIONAL=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --theme=* | --effort=* | --model=* | --pager=* | --session=* | --search=* | --delete=* | --prune=* | --claude-arg=* | --completions=*)
+    --theme=* | --effort=* | --model=* | --pager=* | --session=* | --search=* | --delete=* | --prune=* | --claude-arg=* | --completions=* | --help=*)
       set -- "${1%%=*}" "${1#*=}" "${@:2}"
       continue
       ;;
@@ -723,8 +997,17 @@ while [[ $# -gt 0 ]]; do
       print_version
       exit 0
       ;;
+    --manpage)
+      print_manpage
+      exit 0
+      ;;
     -h | --help)
-      usage
+      if [[ $# -ge 2 && -n "$2" && "$2" != -* ]]; then
+        usage "$2" || exit 1
+      else
+        usage
+      fi
+      exit 0
       ;;
     --)
       shift

@@ -24,7 +24,7 @@ Reviewed: 2026-12-31
   0.16.2 was released with `VERSION` and `CLAUDE_ASK_VERSION` apart while CI failed on that
   commit: `.github/workflows/release.yml` only compares the tag with `VERSION`. Compare
   `bin/claude-ask --version` there too, or run the suite before publishing.
-- [~] **`--help` does not follow help-format v1, and there is no man page** (p2) [feature] (added 2026-12-31)
+- [x] **`--help` does not follow help-format v1, and there is no man page** (p2) [feature] (added 2026-12-31) (done 2026-12-31 04:39)
   It starts with a blank line, has the usage on the heading's line and `Options` for `Switches`,
   and examples without explanation lines; no `manpage` command exists. Bring it in line, with
   the help, man page and completions made from one list, which would also end the repeated
@@ -33,6 +33,11 @@ Reviewed: 2026-12-31
   `--no-stream`, `--save-raw`, `--demo-themes` and `--demo-output` are only in `--help`.
 - [x] **Dependabot's bats-action 4.1.0 PR is open since November** (p3) [chore] (added 2026-12-31) (done 2026-12-31 04:30)
   PR #1. Rebase it once 0.16.3 is pushed, since CI on main fails until then; then merge or close it.
+- [ ] **"blocks still show one at a time" fails on a busy machine** (p3) [test] (added 2026-12-31)
+  `test/pipes_and_files.bats`, "with time between them": it counts on 0.3s between the stub's
+  lines against `CLAUDE_ASK_RENDER_EVERY=100`, and failed once at a load of 37 on 8 cores (5 of
+  5 passed alone). Since 0.17.0 a failure in CI also holds up the release. Give it more room, or
+  have the stub wait for each pager run instead of a fixed time.
 
 ## Completed
 

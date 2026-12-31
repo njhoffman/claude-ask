@@ -66,6 +66,126 @@ In a terminal too narrow for the whole status bar, segments are left out
 from the right (done, duration, cost, tokens); `CLAUDE_ASK_COLUMNS` sets the
 width it is fitted to.
 
+## Switches
+
+`claude-ask --help VALUE` (`--help high`, `--help powerline`) has a page for each value a
+switch takes, and `man claude-ask` all of it in one.
+
+<!-- help: just readme-help -->
+```text
+claude-ask - Ask Claude a question from the terminal with a styled status bar
+
+Usage:
+  claude-ask [switches]
+  claude-ask [switches] "QUESTION"
+  COMMAND | claude-ask [switches] ["QUESTION"]
+
+Description:
+  With no question it opens a chat: each answer is followed by a "> " prompt for
+  the next question in the same conversation. /help lists the commands of the
+  prompt and Tab completes them; Ctrl-C stops an answer, and exit or Ctrl-D ends
+  the chat.
+
+  Piped input is the question, or goes after the one given. When stdout is not a
+  terminal it gets only the answer.
+
+  Short switches can be bundled (-ir), and --switch=VALUE can be written
+  --switch VALUE where the value is not optional.
+
+Arguments:
+  QUESTION  What to ask, as one argument or several words
+  ID | N    A saved session: its name, the start of one, or its number in
+            --history
+
+Switches:
+  -i, --interactive        Keep the chat open after answering the question
+  -r, --resume[=ID|N]      Continue the newest saved session, or the one named
+  -e, --effort=LEVEL       Effort (thinking) level (low, medium, high, xhigh,
+                           max; default: claude's own)
+  -m, --model=MODEL        Model alias or full name (opus, sonnet, haiku, fable;
+                           default: claude's own)
+  -y, --yank               Copy the answer, or with no question the last saved
+                           one
+  -Y, --yank-code[=N]      Copy the answer's code blocks, or only block N
+      --split[=DIR]        Run in a new tmux pane (h, v, auto; default: auto)
+      --popup              Run in a tmux popup
+      --theme=THEME        Status bar theme (minimal, bubbles, powerline;
+                           default: minimal)
+      --pager=CMD          Pager for the answer, run with bash -c (default:
+                           nvcat --pager less)
+      --no-pager           Print the answer as plain text
+      --no-stream          Show only the status bar until the answer is complete
+      --save-raw           Also save claude's raw JSON stream, as NAME.jsonl
+      --history[=N]        List saved sessions, or only the newest N
+      --search=TEXT        List the sessions with TEXT in a question or an
+                           answer
+      --session[=ID|N]     View a saved session, or list them
+      --delete=ID|N        Delete a saved session, asking first
+      --prune=AGE          Delete sessions older than AGE, asking first (30d,
+                           8w, 12h; a plain number is days)
+      --force              Delete without asking; needed when there is no
+                           terminal
+      --claude-arg=WORD    One more word for claude's command line; repeat for
+                           each
+      --debug-log[=FILE]   Write debug messages to FILE (default:
+                           ~/.local/state/claude-ask/debug.log)
+      --demo-themes        Show example status bars for all themes and exit
+      --demo-output        Simulate streamed answers and exit
+      --completions=SHELL  Print a completion script and exit (bash, zsh, fish)
+      --manpage            Print the man page and exit
+      --version            Print the version and exit
+  -h, --help[=TOPIC]       Show this help, or the page of a switch's value, e.g.
+                           high
+
+Environment:
+  SESSION_DIR                   Where sessions are saved
+  VISUAL, EDITOR                The editor for \e, with any arguments (default:
+                                vi)
+  NO_COLOR                      When set and not empty, no colors
+  CLICOLOR_FORCE                When 1, this help is colored in a pipe too
+  CLAUDE_ASK_BIN                The claude command to run (default: claude)
+  CLAUDE_ASK_ARGS               Words for claude's command line, quoted as in a
+                                shell
+  CLAUDE_ASK_EFFORT             The default effort level
+  CLAUDE_ASK_MODEL              The default model
+  CLAUDE_ASK_PAGER              The default pager command (default: nvcat
+                                --pager less)
+  CLAUDE_ASK_COLORS             Color depth (truecolor, 256, 16, none; default:
+                                from COLORTERM and TERM)
+  CLAUDE_ASK_COLUMNS            The width the status bar is fitted to (default:
+                                the terminal's)
+  CLAUDE_ASK_CLIPBOARD          Command that copies stdin, run with bash -c
+                                (default: wl-copy, xclip, xsel or pbcopy)
+  CLAUDE_ASK_POPUP_SIZE         Size of --popup, WIDTH or WIDTHxHEIGHT (default:
+                                80%)
+  CLAUDE_ASK_POPUP_PAGER        Pager for the answer in --popup (default: less
+                                -R -+F)
+  CLAUDE_ASK_RENDER_EVERY       Milliseconds between pager runs while streaming
+                                (default: twice the last run's time)
+  CLAUDE_ASK_DEMO_DELAY         Seconds between demo frames (default: 0.08
+                                themes, 0.03 output)
+  CLAUDE_ASK_FORCE_INTERACTIVE  Chat even when stdin is not a terminal, for
+                                tests
+  CLAUDE_ASK_FORCE_TTY          Draw as if stdout were a terminal, for tests
+
+Files:
+  ~/.local/share/claude-ask/sessions/  Saved sessions, one JSON file each
+  ~/.local/state/claude-ask/history    Questions, for the prompt's up arrow
+
+Examples:
+  claude-ask "Explain git rebase"
+      Ask one question
+  claude-ask
+      Start a chat
+  claude-ask -r "And with --onto?"
+      Follow up in the newest session
+  git diff | claude-ask -e high "Review this"
+      Ask about piped input, with more thinking
+  claude-ask -Y "A bash loop over lines of a file"
+      Ask, and copy the code in the answer
+```
+<!-- /help -->
+
 ## Saved sessions
 
 `--history=N` lists the newest N. `--search TEXT` lists those with TEXT in a
@@ -200,7 +320,7 @@ the new run reads and deletes, so API keys stay out of the process list.
 ## Install
 
 ```sh
-just install    # symlinks bin/claude-ask into ~/.local/bin, writes the completions
+just install    # symlinks bin/claude-ask into ~/.local/bin, writes the completions and man page
 just uninstall  # removes them again (the symlink only if it is into this checkout)
 ```
 
@@ -219,7 +339,8 @@ Or save it where your shell looks, which `just install` does: for zsh
 run `rm ~/.zcompdump*; compinit` once if zsh had cached its list), for bash
 `~/.local/share/bash-completion/completions/claude-ask`
 (`BASH_COMPLETION_USER_DIR`), and for fish, if it is installed,
-`~/.config/fish/completions/claude-ask.fish`. Saved files do not change with the
+`~/.config/fish/completions/claude-ask.fish`. The man page (`--manpage` prints it) goes to
+`~/.local/share/man/man1/`. Saved files do not change with the
 script: run `just install` again after an update, or use the lines above.
 
 ## Development

@@ -21,18 +21,22 @@ lint:
     bin/claude-ask --completions bash | shellcheck -s bash -
     shellcheck -s bash -x test/stubs/* test/test_helper.bash test/smoke.sh scripts/*
 
+# put the current --help into README.md (a test checks it is there)
+readme-help:
+    scripts/readme-help
+
 # try the real claude: four haiku requests, about a cent; not part of test or CI
 smoke:
     test/smoke.sh
 
 # symlink bin/claude-ask into ~/.local/bin (or $XDG_BIN_HOME), refusing to
 # replace anything but a symlink, and write the shell completions where zsh
-# (fpath), bash-completion and fish look; run it again after an update for new
-# options
+# (fpath), bash-completion and fish look, and the man page; run it again after
+# an update for new options
 install:
     scripts/install install
 
 # remove what install made: the symlink (only one into this checkout) and the
-# completion files; saved sessions stay
+# completion files and man page; saved sessions stay
 uninstall:
     scripts/install uninstall

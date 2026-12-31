@@ -25,12 +25,14 @@ setup() {
   [ "$(readlink -f "$BIN")" = "$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)/bin/claude-ask" ]
   grep -q 'claude-ask' "$ZSH_C"
   grep -q 'claude-ask' "$BASH_C"
+  grep -q '^\.TH CLAUDE' "$XDG_DATA_HOME/man/man1/claude-ask.1"
   mkdir -p "$SESSION_DIR"
   echo '{}' > "$SESSION_DIR/keep.json"
   run "$INSTALL" uninstall
   [ "$status" -eq 0 ]
   [ ! -e "$BIN" ] && [ ! -L "$BIN" ]
   [ ! -e "$ZSH_C" ] && [ ! -e "$BASH_C" ]
+  [ ! -e "$XDG_DATA_HOME/man/man1/claude-ask.1" ]
   # Sessions stay
   [ -f "$SESSION_DIR/keep.json" ]
   # Twice is fine, and says nothing

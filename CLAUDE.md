@@ -18,9 +18,10 @@ through a pager with a themed status bar redrawn just below the streamed text
 - `just smoke` tries the real `claude` (a few haiku requests); never run by
   `just test` or CI.
 - `just install` symlinks `bin/claude-ask` into `~/.local/bin` and writes what
-  `--completions` prints where zsh, bash-completion and fish look; `just uninstall`
-  removes them. Both run `scripts/install`, which holds the one list of paths
+  `--completions` prints where zsh, bash-completion and fish look, and the man page;
+  `just uninstall` removes them. Both run `scripts/install`, which holds the one list of paths
   (`test/install.bats` runs it with a temp `HOME`, so `just` is not needed).
+- `just readme-help` puts the current `--help` into `README.md`; a test fails without it.
 - `scripts/release-notes X.Y.Z` prints a version's `CHANGELOG.md` section;
   `.github/workflows/release.yml` publishes it as the GitHub release of each `v*`
   tag (and checks the tag matches `VERSION`).
@@ -207,8 +208,8 @@ through a pager with a themed status bar redrawn just below the streamed text
   run `env -i HOME="$HOME" PATH="$PATH" TERM=dumb LANG=C.UTF-8 setsid -w bats test
   < /dev/null`.
 - **Lists**: `THEMES`, `MODEL_ALIASES` and `EFFORT_LEVELS` are the one place in the
-  script; `session_files` lists sessions. The completion heredocs repeat them, which
-  `test/completion.bats` checks.
+  script; `session_files` lists sessions. A new value also needs a `help_topics` line, which
+  the tests check.
 - **Testability**: the functions are sourceable with `_CLAUDE_ASK_SOURCED=1`;
   everything the tests call is defined before that guard.
   `common_setup` in `test/test_helper.bash` isolates each test (temp
@@ -216,12 +217,16 @@ through a pager with a themed status bar redrawn just below the streamed text
   `test/stubs/claude`, which replays `CLAUDE_STUB_FIXTURE`; test files with
   their own `setup()` must call `common_setup` first.
 - `docs/claude-ask.example.json` is a recorded stream-json session.
-- **Shell completion**: `print_completions` holds all three scripts as heredocs,
-  so a copy of the script alone can print them. It runs while the options are
-  parsed, before `jq` is required. They find session names themselves.
-  `test/completion.bats` calls the bash function, runs the zsh one with `_arguments`
-  stubbed, asks real fish with `complete -C`, and checks all three cover every option
-  in `--help`, so a new option needs adding to all three.
+- **Help, man page, completions**: one spec, `help_switches` (one line per switch) and
+  `help_topics` (one per literal value: its summary and page), read through callbacks.
+  `usage` (`--help`, `--help TOPIC`), `print_manpage` and `print_{bash,zsh,fish}_completion`
+  all come from it, so a new switch needs a line there and a case in the option loop
+  (`test/help.bats` compares the two), then `just readme-help` for the README's copy. The
+  layout is help-format v1. No word commands (`help`, `completion`, `manpage`): a bare
+  word is a question. They run while the options are parsed, before `jq` is required, in
+  bash alone (and `cat`), so a copy of the script can print them. The completions find
+  session names themselves. `test/completion.bats` calls the bash function, runs the zsh
+  one in a real zsh and asks real fish with `complete -C`.
 - CI: `.github/workflows/ci.yml` runs `just lint` (24.04 only) and
   `bats --jobs` on Ubuntu 24.04 and 22.04, the older tools (jq 1.6, bash 5.1, tmux 3.2, fish 3.3, with
   the newest bats, from `bats-core/bats-action`), so anything used must work there.

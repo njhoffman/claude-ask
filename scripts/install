@@ -3,10 +3,10 @@
 #
 # install: symlink bin/claude-ask into ~/.local/bin (or $XDG_BIN_HOME), refusing
 # to replace anything but a symlink, and write the shell completions where zsh
-# (fpath), bash-completion and fish look; run it again after an update for new
-# options.
+# (fpath), bash-completion and fish look, and the man page; run it again after an
+# update for new options.
 # uninstall: remove the symlink, only when it points at this checkout's script,
-# and the completion files install writes. Saved sessions are left alone.
+# and the completion files and man page install writes. Saved sessions are left alone.
 set -euo pipefail
 
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -18,6 +18,7 @@ completions=(
   "bash ${BASH_COMPLETION_USER_DIR:-$data/bash-completion}/completions/claude-ask"
   "fish ${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/claude-ask.fish"
 )
+manpage="$data/man/man1/claude-ask.1"
 
 install() {
   local entry shell file
@@ -38,6 +39,10 @@ install() {
     "$src" --completions "$shell" > "$file"
     echo "$file"
   done
+  mkdir -p "${manpage%/*}"
+  rm -f "$manpage"
+  "$src" --manpage > "$manpage"
+  echo "$manpage"
 }
 
 uninstall() {
@@ -54,7 +59,7 @@ uninstall() {
     echo "uninstall: $dest is not a symlink; left alone" >&2
   fi
   # Whether or not fish is installed now: an earlier install may have written it
-  for entry in "${completions[@]}"; do
+  for entry in "${completions[@]}" "man $manpage"; do
     file="${entry#* }"
     if [[ -e "$file" || -L "$file" ]]; then
       rm -f "$file"
