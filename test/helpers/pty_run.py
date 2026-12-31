@@ -23,6 +23,7 @@ import os
 import pty
 import re
 import select
+import signal
 import struct
 import sys
 import termios
@@ -46,6 +47,10 @@ def main():
     steps, command = args[:split], args[split + 1:]
     pid, fd = pty.fork()
     if pid == 0:
+        # As from a real terminal: under bats --jobs both arrive ignored, and
+        # bash cannot trap a signal that was ignored when it started
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        signal.signal(signal.SIGQUIT, signal.SIG_DFL)
         size = os.environ.get("PTY_SIZE", "")
         if size:
             cols, rows = (int(n) for n in size.split("x"))

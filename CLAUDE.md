@@ -8,8 +8,9 @@ through a pager with a themed status bar redrawn just below the streamed text
 ## Commands
 
 - `just test` runs the suite, one job per core with GNU parallel, through
-  `~/.shell/scripts/test-progress` when that is installed. The Ctrl-C and Ctrl-\ tests
-  can fail that way (see `TODO.md`): `TEST_JOBS=1 just test` or `bats test/` settles it.
+  `~/.shell/scripts/test-progress` when that is installed (`TEST_JOBS=1`
+  for one at a time). Under `--jobs` tests start with SIGINT and SIGQUIT ignored, which
+  bash cannot trap: `pty_run.py` puts them back, and elsewhere use `env --default-signal`.
   `bats test/<file>.bats` runs one file, `bats -f REGEX test/<file>.bats` one test.
 - `just lint` runs shellcheck on the script, the bash completion, `scripts/` and the
   test helpers. CI's shellcheck is older than a current one and reports less.

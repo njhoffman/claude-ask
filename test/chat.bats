@@ -121,10 +121,11 @@ SID="full-session-001"
 
 @test "chat: Ctrl-C stops the answer, saves nothing, and the chat goes on" {
   # Job control gives the background run its own process group, so it does
-  # not start with SIGINT ignored the way plain background jobs do
+  # not start with SIGINT ignored the way plain background jobs do; under
+  # bats --jobs the test itself has it ignored, so env puts it back
   set -m
   export CLAUDE_STUB_DELAY=0.5
-  "$SCRIPT_PATH" --no-pager > "$TEST_TEMP_DIR/out" 2>&1 \
+  env --default-signal=INT "$SCRIPT_PATH" --no-pager > "$TEST_TEMP_DIR/out" 2>&1 \
     < <(printf 'slow one\n'; sleep 3; printf 'after\n') &
   local pid=$!
   sleep 1.2
