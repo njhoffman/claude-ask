@@ -65,6 +65,15 @@ launch_call() {
   ! grep -q '^display-message' "$CLAUDE_STUB_TMUX_LOG"
 }
 
+@test "--split leaves CLAUDE_ASK_EFFORT a default: only -e goes on as --effort" {
+  export CLAUDE_ASK_EFFORT=low
+  run "$SCRIPT_PATH" --split "q"
+  ! launch_call | grep -q -- "--effort"
+  : > "$CLAUDE_STUB_TMUX_LOG"
+  run "$SCRIPT_PATH" --split -e high "q"
+  launch_call | grep -q -- "'--effort' 'high'"
+}
+
 @test "--split passes the environment tmux would not" {
   export CLAUDE_ASK_EFFORT=low
   run "$SCRIPT_PATH" --split "q"

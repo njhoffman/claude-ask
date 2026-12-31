@@ -165,6 +165,23 @@ saved_session() {
   [ "$(args_after --model)" = "opus" ]
 }
 
+@test "-r keeps the session's effort over CLAUDE_ASK_EFFORT; -e wins over both" {
+  saved_session saved high opus
+  CLAUDE_ASK_EFFORT=low run "$SCRIPT_PATH" --no-pager -r "follow up" < /dev/null
+  [ "$status" -eq 0 ]
+  [ "$(args_after --effort)" = "high" ]
+  CLAUDE_ASK_EFFORT=low run "$SCRIPT_PATH" --no-pager -r -e max "follow up" < /dev/null
+  [ "$status" -eq 0 ]
+  [ "$(args_after --effort)" = "max" ]
+}
+
+@test "-r uses CLAUDE_ASK_EFFORT when the session has no effort" {
+  saved_session saved "" opus
+  CLAUDE_ASK_EFFORT=low run "$SCRIPT_PATH" --no-pager -r "follow up" < /dev/null
+  [ "$status" -eq 0 ]
+  [ "$(args_after --effort)" = "low" ]
+}
+
 @test "-r with -e and -m uses those instead" {
   saved_session saved high opus
   run "$SCRIPT_PATH" --no-pager -r -e low -m haiku "follow up" < /dev/null

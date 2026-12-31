@@ -95,7 +95,8 @@ through a pager with a themed status bar redrawn just below the streamed text
   passed as `--effort` and `--model` on every turn. The stream never reports
   the effort, so the status bar (`model_label`) shows only one set here.
   Each turn saves `model` (from `init`), `effort` and `model_option`; `-r`
-  restores the last two when not given. An `assistant` event's `error`
+  restores the last two when not given (`EFFORT_GIVEN`: only `-e` wins over the session's
+  effort, not `CLAUDE_ASK_EFFORT`; `CLAUDE_ASK_MODEL` does win over its model). An `assistant` event's `error`
   becomes `api_error`; on `model_not_found` `ask_once` saves nothing and
   falls back to `MODEL_GOOD` (retrying once when `MODEL_RESTORED`).
 - **Retry**: `/retry` (`chat_command` returns 3, `chat_loop` asks `LAST_QUESTION`

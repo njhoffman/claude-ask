@@ -6,6 +6,14 @@ All notable changes to claude-ask are recorded here, in the
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-31
+
+### Fixed
+
+- `-r` keeps the effort level the session was last asked with when `CLAUDE_ASK_EFFORT` is
+  set, also with `--split` and `--popup`: the variable is only the default for new
+  sessions. `-e` still wins over both.
+
 ## [0.17.0] - 2026-12-31
 
 ### Added

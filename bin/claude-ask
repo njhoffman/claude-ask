@@ -92,6 +92,7 @@ CLAUDE_BIN="${CLAUDE_ASK_BIN:-claude}"
 # Passed to claude as --effort and --model; empty means claude's own default.
 # The stream never says which effort claude used, so only one set here is shown.
 EFFORT="${CLAUDE_ASK_EFFORT:-}"
+EFFORT_GIVEN=0 # 1 with -e, which wins over a resumed session's; the variable does not
 MODEL="${CLAUDE_ASK_MODEL:-}"
 EFFORT_RE='^(low|medium|high|xhigh|max)$'
 EFFORT_LEVELS="low, medium, high, xhigh, max"
@@ -120,7 +121,7 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-CLAUDE_ASK_VERSION="0.17.0"
+CLAUDE_ASK_VERSION="0.17.1"
 print_version() {
   printf 'claude-ask %s\n' "$CLAUDE_ASK_VERSION"
 }
@@ -824,6 +825,7 @@ while [[ $# -gt 0 ]]; do
         exit 1
       fi
       EFFORT="$2"
+      EFFORT_GIVEN=1
       shift 2
       ;;
     -m | --model)
@@ -3690,7 +3692,9 @@ launch_in_tmux() {
   local self child=() envs=() var qfile="" envfile w h dir size command
   self=$(readlink -f "${BASH_SOURCE[0]}")
   child=(--theme "$THEME")
-  if [[ -n "$EFFORT" ]]; then child+=(--effort "$EFFORT"); fi
+  # From CLAUDE_ASK_EFFORT it goes in the environment file: as --effort it would
+  # win over the session's own with -r
+  if ((EFFORT_GIVEN)); then child+=(--effort "$EFFORT"); fi
   if [[ -n "$MODEL" ]]; then child+=(--model "$MODEL"); fi
   if [[ "$USE_PAGER" -eq 0 ]]; then
     child+=(--no-pager)
@@ -3809,8 +3813,9 @@ resume_session() {
   CONV_COST="${fields[2]:-}"
   CONV_ASSISTANT_UUID="${fields[9]:-}"
   CONV_HAS_ANSWER="${fields[10]:-0}"
-  # -e, -m and the environment win over what the session was last asked with
-  if [[ -z "$EFFORT" ]]; then EFFORT="${fields[4]:-}"; fi
+  # -e wins over the effort the session was last asked with, and that over
+  # CLAUDE_ASK_EFFORT. For the model, both -m and CLAUDE_ASK_MODEL win.
+  if ((!EFFORT_GIVEN)) && [[ "${fields[4]:-}" =~ $EFFORT_RE ]]; then EFFORT="${fields[4]}"; fi
   LAST_ANSWER="${fields[6]:-}"
   if [[ -n "${fields[7]:-}" ]]; then LAST_MODEL=$(short_model_name "${fields[7]}"); fi
   LAST_MODEL_FOR="${fields[5]:-}"

@@ -51,7 +51,8 @@ defaults. Both are passed to `claude` on every turn. The status bar shows the
 model with its version (`opus 5.5`) and, after it, the effort level; with no
 effort given, `claude` uses its own setting, which the stream does not
 report, so none is shown. `-r` keeps the effort and model the session was
-last asked with, unless `-e` or `-m` is given. When `claude` does not know
+last asked with, unless `-e` or `-m` is given (`CLAUDE_ASK_MODEL` also wins over the
+session's model, but `CLAUDE_ASK_EFFORT` not over its effort). When `claude` does not know
 the model, the turn is not saved and `claude-ask` goes back to the last model
 that answered (or the default); a model `-r` restored is then retried with
 the default.
