@@ -6,6 +6,12 @@ All notable changes to claude-ask are recorded here, in the
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-31
+
+### Fixed
+
+- `--version` says the right version again: 0.16.2 still called itself 0.16.1.
+
 ## [0.16.2] - 2026-11-27
 
 ### Changed

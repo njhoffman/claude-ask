@@ -7,8 +7,12 @@ through a pager with a themed status bar redrawn just below the streamed text
 
 ## Commands
 
-- `just test` (or `bats test/`) runs the suite; `bats test/<file>.bats` one file.
-- `just lint` runs shellcheck on the script, the bash completion and test helpers.
+- `just test` runs the suite, one job per core with GNU parallel, through
+  `~/.shell/scripts/test-progress` when that is installed. The Ctrl-C and Ctrl-\ tests
+  can fail that way (see `TODO.md`): `TEST_JOBS=1 just test` or `bats test/` settles it.
+  `bats test/<file>.bats` runs one file, `bats -f REGEX test/<file>.bats` one test.
+- `just lint` runs shellcheck on the script, the bash completion, `scripts/` and the
+  test helpers. CI's shellcheck is older than a current one and reports less.
 - `just smoke` tries the real `claude` (a few haiku requests); never run by
   `just test` or CI.
 - `just install` symlinks `bin/claude-ask` into `~/.local/bin` and writes what
@@ -216,13 +220,14 @@ through a pager with a themed status bar redrawn just below the streamed text
   `test/completion.bats` calls the bash function, runs the zsh one with `_arguments`
   stubbed, asks real fish with `complete -C`, and checks all three cover every option
   in `--help`, so a new option needs adding to all three.
-- CI: `.github/workflows/ci.yml` runs `just lint` and `just test` on
-  Ubuntu 24.04 and 22.04, the older tools (jq 1.6, bash 5.1, tmux 3.2, fish 3.3, with
+- CI: `.github/workflows/ci.yml` runs `just lint` (24.04 only) and
+  `bats --jobs` on Ubuntu 24.04 and 22.04, the older tools (jq 1.6, bash 5.1, tmux 3.2, fish 3.3, with
   the newest bats, from `bats-core/bats-action`), so anything used must work there.
   `.github/dependabot.yml` proposes new versions of the actions monthly.
 
 ## Versioning
 
-`VERSION` holds the version, and `CLAUDE_ASK_VERSION` in the script must match it
-(a test checks); each release gets an annotated tag `vX.Y.Z` and a `CHANGELOG.md`
-entry.
+A bump changes two files: `VERSION` and `CLAUDE_ASK_VERSION` in `bin/claude-ask`, which
+must match (`bats -f version test/cli_args.bats` checks), also when nothing else in the
+script changed. The release workflow does not run the tests, so run them before tagging.
+Each release gets an annotated tag `vX.Y.Z` and a `CHANGELOG.md` entry.

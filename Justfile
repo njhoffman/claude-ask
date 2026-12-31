@@ -21,7 +21,7 @@ lint:
     bin/claude-ask --completions bash | shellcheck -s bash -
     shellcheck -s bash -x test/stubs/* test/test_helper.bash test/smoke.sh scripts/*
 
-# try the real claude: three haiku requests, about a cent; not part of test or CI
+# try the real claude: four haiku requests, about a cent; not part of test or CI
 smoke:
     test/smoke.sh
 

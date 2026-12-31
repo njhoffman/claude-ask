@@ -4,7 +4,7 @@ Open work on claude-ask. Every item carries a priority, `(p1)` high, `(p2)`
 normal or `(p3)` low, and a category: `[bug]`, `[feature]`, `[refactor]`,
 `[docs]`, `[test]`, `[chore]` or `[perf]`.
 
-Reviewed: 2026-11-12
+Reviewed: 2026-12-31
 
 ## 1. Open issues
 
@@ -16,6 +16,23 @@ Reviewed: 2026-11-12
   `just test` through). parallel leaves SIGINT alone (its jobs only ignore SIGALRM), so look at
   how the interrupt reaches the chat under parallel: process groups, or which pty is the
   controlling terminal.
+- [ ] **`just lint` fails with shellcheck 0.11** (p2) [chore] (added 2026-12-31)
+  Four SC2329 notes ("function is never invoked") in `bin/claude-ask`, near lines 3013, 3030,
+  3722 and 3745. CI's older shellcheck does not have the check, so only local runs fail. Confirm
+  each is called indirectly (`bind -x`, traps) and disable SC2329 there, or remove it if dead.
+- [ ] **A release is published without its tests passing** (p2) [chore] (added 2026-12-31)
+  0.16.2 was released with `VERSION` and `CLAUDE_ASK_VERSION` apart while CI failed on that
+  commit: `.github/workflows/release.yml` only compares the tag with `VERSION`. Compare
+  `bin/claude-ask --version` there too, or run the suite before publishing.
+- [ ] **`--help` does not follow help-format v1, and there is no man page** (p2) [feature] (added 2026-12-31)
+  It starts with a blank line, has the usage on the heading's line and `Options` for `Switches`,
+  and examples without explanation lines; no `manpage` command exists. Bring it in line, with
+  the help, man page and completions made from one list, which would also end the repeated
+  lists in the completion heredocs.
+- [ ] **README leaves out some options** (p3) [docs] (added 2026-12-31)
+  `--no-stream`, `--save-raw`, `--demo-themes` and `--demo-output` are only in `--help`.
+- [ ] **Dependabot's bats-action 4.1.0 PR is open since November** (p3) [chore] (added 2026-12-31)
+  PR #1. Rebase it once 0.16.3 is pushed, since CI on main fails until then; then merge or close it.
 
 ## Completed
 
