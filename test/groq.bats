@@ -262,3 +262,37 @@ chat() { AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "$@" < <(print
   grep -q -- "'--provider' 'groq'" "$TEST_TEMP_DIR/tmux"
   ! grep -q -- --model "$TEST_TEMP_DIR/tmux"
 }
+
+@test "an answer that cannot be read is not blamed on claude" {
+  mkdir "$TEST_TEMP_DIR/bin"
+  # Only the filter of the stream fails
+  cat > "$TEST_TEMP_DIR/bin/jq" << EOF
+#!/bin/bash
+if [[ " \$* " == *" --argjson began "* ]]; then echo "jq: broken" >&2; exit 5; fi
+exec $(command -v jq) "\$@"
+EOF
+  chmod +x "$TEST_TEMP_DIR/bin/jq"
+  PATH="$TEST_TEMP_DIR/bin:$PATH" run "$SCRIPT_PATH" --no-pager -p groq "q"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"reading Groq's answer exited with status 5"*"jq: broken"* && "$output" != *claude* ]]
+}
+
+@test "-r --claude-arg is refused for a session on Groq" {
+  run "$SCRIPT_PATH" --no-pager -p groq "first"
+  run "$SCRIPT_PATH" --no-pager -r --claude-arg=--foo "second"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"--claude-arg is only for claude"* ]]
+  [ "$(jq .turn_count "$SESSION_DIR/first.json")" -eq 1 ]
+}
+
+@test "-p groq -r finds its session behind others, one of them broken" {
+  run "$SCRIPT_PATH" --no-pager -p groq "first"
+  touch -d '-1 hour' "$SESSION_DIR/first.json"
+  run "$SCRIPT_PATH" --no-pager -p claude "newer"
+  run "$SCRIPT_PATH" --no-pager -p groq -r "second"
+  [ "$(jq .turn_count "$SESSION_DIR/first.json")" -eq 2 ]
+  touch -d '-1 hour' "$SESSION_DIR/first.json"
+  echo '{broken' > "$SESSION_DIR/bad.json"
+  run "$SCRIPT_PATH" --no-pager -p groq -r "third"
+  [ "$(jq .turn_count "$SESSION_DIR/first.json")" -eq 3 ]
+}

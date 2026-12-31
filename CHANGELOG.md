@@ -6,6 +6,25 @@ All notable changes to ai-ask (claude-ask until 0.23.0) are recorded here, in th
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-31
+
+### Fixed
+
+- Several `ai-ask` at the same time no longer overwrite each other's sessions, or each other's
+  turns in the same session.
+- With Groq's tools, an oddly formed tool call from the model no longer loses the answer.
+- Ctrl-C while waiting for piped input no longer leaves that input in a temporary file.
+- `--prune 010d` is 10 days, not 8, and `--prune 08d` works. An age or a `--history=N` too long
+  to be a number is refused.
+- `groq-ask -r` is as fast with a thousand newer Claude sessions as with none.
+- A Groq answer that cannot be read is no longer reported as `claude` failing.
+- `-r --claude-arg` with a Groq session is an error, as it is without `-r`; it was ignored.
+- `session_dir=~` and `~name` in the config file are refused; they made a directory called `~`.
+  `~/` works as before.
+- A bad `AI_ASK_RENDER_EVERY` is reported at the start, not in the middle of an answer.
+- `just uninstall` leaves the completions and man page alone when the command is another
+  checkout's.
+
 ## [0.24.0] - 2026-12-31
 
 ### Added

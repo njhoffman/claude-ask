@@ -98,7 +98,7 @@ setup() {
   run show_history "$SESSION_DIR"
   [ "$status" -eq 0 ]
   [[ "$output" == *"session-full-ses"* ]]
-  [ -z "$(ls -A "$SESSION_DIR" | grep '^\.')" ]
+  [ -z "$(ls -A "$SESSION_DIR" | grep '^\..*json')" ]
 }
 
 @test "model and cwd come from the init event when hook events come first" {
@@ -246,4 +246,31 @@ real_turns() {
   AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'first\nsecond\n')
   [ "$(jq -c '.cost_usd' "$SESSION_DIR/first.json")" = "0.25" ]
   [ "$(jq -c '.usage.output_tokens' "$SESSION_DIR/first.json")" = "221" ]
+}
+
+@test "runs at once each keep their session, and their turn" {
+  local i
+  for i in 1 2 3 4 5 6; do "$SCRIPT_PATH" --no-pager "same" > /dev/null 2>&1 & done
+  wait
+  [ "$(find "$SESSION_DIR" -name 'same*.json' | wc -l)" -eq 6 ]
+  [ "$(jq -r .name "$SESSION_DIR/same-6.json")" = same-6 ]
+  for i in 1 2 3 4; do "$SCRIPT_PATH" --no-pager --resume=same-2 "q$i" > /dev/null 2>&1 & done
+  wait
+  [ "$(jq -c '[.turn_count, (.turns | map(.question) | sort)]' "$SESSION_DIR/same-2.json")" = '[5,["q1","q2","q3","q4","same"]]' ]
+  [ -z "$(find "$SESSION_DIR" -name '*.tmp.*')" ]
+}
+
+@test "a name taken while saving is not overwritten, without flock too" {
+  # Taken between choosing it and saving: the first look says it is free
+  unique_session_name() {
+    if [[ -e "$TEST_TEMP_DIR/looked" ]]; then echo "$1-2"; else
+      echo theirs > "$SESSION_DIR/$1.json"
+      touch "$TEST_TEMP_DIR/looked"
+      echo "$1"
+    fi
+  }
+  command() { if [[ "$*" == "-v flock" ]]; then return 1; fi; builtin command "$@"; }
+  [ "$(save_session "$FIXTURES_DIR/full_session.jsonl" "q one")" = "$SESSION_DIR/q-one-2.json" ]
+  [ "$(cat "$SESSION_DIR/q-one.json")" = theirs ]
+  [ "$(jq -r .name "$SESSION_DIR/q-one-2.json")" = q-one-2 ]
 }

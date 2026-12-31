@@ -101,3 +101,12 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$(cat "${BIN%/*}/claude-ask")" = mine ]
 }
+
+@test "uninstall leaves another checkout's completions and links too" {
+  "$INSTALL" install > /dev/null
+  ln -sfn /usr/bin/true "$BIN"
+  run "$INSTALL" uninstall
+  [ "$status" -eq 0 ]
+  [ -f "$ZSH_C" ] && [ -f "$BASH_C" ] && [ -f "$XDG_DATA_HOME/man/man1/ai-ask.1" ]
+  [ -L "${BIN%/*}/groq-ask" ] && [ -e "${BASH_C%/*}/groq-ask" ]
+}

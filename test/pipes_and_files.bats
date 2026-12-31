@@ -585,3 +585,21 @@ STUB
   grep -q '^export LC_ALL=de_DE.UTF-8$' "$envfile"
   ! grep -q '^export LC_NUMERIC=' "$envfile"
 }
+
+@test "stopped while waiting for piped input, it leaves nothing behind" {
+  local signal pid
+  mkfifo "$TEST_TEMP_DIR/pipe"
+  exec {hold}<> "$TEST_TEMP_DIR/pipe"
+  for signal in INT TERM; do
+    echo secret >&"$hold"
+    env --default-signal "$SCRIPT_PATH" "q" < "$TEST_TEMP_DIR/pipe" > /dev/null 2>&1 {hold}>&- 3>&- &
+    pid=$!
+    wait_until grep -rq secret "$XDG_RUNTIME_DIR"
+    # Only ai-ask itself, as kill does, though its input is still open
+    kill -"$signal" "$pid"
+    wait_until not_running "$pid"
+    [ -z "$(ls "$XDG_RUNTIME_DIR")" ]
+  done
+  exec {hold}>&-
+}
+not_running() { ! kill -0 "$1"; }

@@ -146,3 +146,13 @@ passed() { grep -xA1 -- "$1" "$CLAUDE_STUB_ARGS" | tail -n +2; }
   [ "$status" -eq 0 ]
   [ "$(jq -r '.question | length' "$SESSION_DIR"/*.json)" -eq 200000 ]
 }
+
+@test "session_dir: ~/ is the home directory, ~ and ~name are refused" {
+  local dir
+  for dir in '~' '~bob/x' relative; do
+    echo "session_dir=$dir" > "$XDG_CONFIG_HOME/ai-ask/config"
+    run "$SCRIPT_PATH" --history
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"is not a value for session_dir"* ]]
+  done
+}

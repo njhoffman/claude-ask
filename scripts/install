@@ -5,8 +5,8 @@
 # to replace anything but a symlink, and write the shell completions where zsh
 # (fpath), bash-completion and fish look, and the man page; run it again after an
 # update for new options.
-# uninstall: remove the symlink, only when it points at this checkout's script,
-# and the completion files and man page install writes. Saved sessions are left alone.
+# uninstall: remove the symlink and the completion files and man page install
+# writes, but nothing when the symlink points at another checkout. Saved sessions are left alone.
 set -euo pipefail
 
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -72,9 +72,11 @@ install() {
 }
 
 uninstall() {
-  local entry file target
+  local entry file target ours=1
+  if [[ -L "$dest" && "$(readlink -f "$dest" || true)" != "$src" ]]; then ours=0; fi
   # Before what they point at goes
   while read -r file target; do
+    if ((!ours)); then break; fi
     if [[ -L "$file" && "$(readlink "$file")" == "$target" ]]; then
       if [[ "${file%/*}" == "${dest%/*}" && "$(readlink -f "$file" || true)" != "$src" ]]; then continue; fi
       rm -f "$file"
@@ -87,7 +89,9 @@ uninstall() {
       rm -f "$dest"
       echo "removed $dest"
     else
-      echo "uninstall: $dest points at ${target:-nothing}, not $src; left alone" >&2
+      # The completions and the man page are that one's too
+      echo "uninstall: $dest points at ${target:-nothing}, not $src; it and its completions left alone" >&2
+      return 0
     fi
   elif [[ -e "$dest" ]]; then
     echo "uninstall: $dest is not a symlink; left alone" >&2

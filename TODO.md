@@ -59,34 +59,34 @@ Reviewed: 2026-12-31
 
 ## Sessions and saved files
 
-- [ ] **Runs at the same time lose each other's sessions** (p1) [bug] (added 2026-12-31)
+- [x] **Runs at the same time lose each other's sessions** (p1) [bug] (added 2026-12-31) (done 2026-12-31 14:25)
   Six runs of one question at once left one session file, not six: `unique_session_name` picks a
   name that is only taken by the later `mv -f` in `save_session`. Four `--resume=ID` runs at once
   on a one-turn session gave 4 turns, not 5: each reads the file, adds its turn and overwrites.
   Claim a new name with `ln` or `noclobber`, and lock the session (or read it again) for a turn.
-- [ ] **An interrupted run leaves the piped input on disk** (p2) [bug] (added 2026-12-31)
+- [x] **An interrupted run leaves the piped input on disk** (p2) [bug] (added 2026-12-31) (done 2026-12-31 14:25)
   Ctrl-C or TERM while `read_piped_input` waits leaves `ai-ask-input.XXXXXX` in
   `$XDG_RUNTIME_DIR` (or `/tmp`) with what was piped so far: the cleanup trap is only set later.
   Set a trap before the file is made, or make `RUN_DIR` first and put it there.
-- [ ] **`groq-ask -r` is slow with many Claude sessions** (p2) [perf] (added 2026-12-31)
+- [x] **`groq-ask -r` is slow with many Claude sessions** (p2) [perf] (added 2026-12-31) (done 2026-12-31 14:25)
   `newest_session_of` starts a `jq` for each file until one matches: 6.9s with 1,000 newer Claude
   sessions, against 0.5s for all of `--history`. Read the providers with one `jq`, as
   `history_records` does, with its fallback for a file that is not JSON.
-- [ ] **`session_dir=~` makes a directory called `~`** (p3) [bug] (added 2026-12-31)
+- [x] **`session_dir=~` makes a directory called `~`** (p3) [bug] (added 2026-12-31) (done 2026-12-31 14:25)
   The setting's pattern takes `~` and `~bob/x`, but only `~/` is expanded, so sessions go to
-  `./~` in the current directory. Expand `~` alone and refuse `~name`.
+  `./~` in the current directory. Both are refused now.
 
 ## Groq
 
-- [ ] **An odd tool call from the model loses the whole answer** (p1) [bug] (added 2026-12-31)
+- [x] **An odd tool call from the model loses the whole answer** (p1) [bug] (added 2026-12-31) (done 2026-12-31 14:25)
   In `GROQ_STREAM_JQ`, `tool` trusts the types in `executed_tools`. A `browser.open` with
   `"cursor":"0"` (a string), `arguments` that is an object, or `search_results` that is a list
   stops `jq`, so the answer after it is not shown. The model writes the arguments, so check the
   types, and let a failed `tool` skip that tool only. Test each of the three.
-- [ ] **A failed Groq request blames `claude`** (p2) [bug] (added 2026-12-31)
+- [x] **A failed Groq request blames `claude`** (p2) [bug] (added 2026-12-31) (done 2026-12-31 14:25)
   When `groq_stream` fails without a result, `ask_once` prints "claude exited with status 5",
   since it always names `CLAUDE_BIN`. Name the provider.
-- [ ] **`-r --claude-arg` says nothing with a Groq session** (p3) [bug] (added 2026-12-31)
+- [x] **`-r --claude-arg` says nothing with a Groq session** (p3) [bug] (added 2026-12-31) (done 2026-12-31 14:25)
   Without `-r` it is refused ("only for --provider=claude"); with `-r` the check is skipped and
   the argument ignored. Check again once `resume_session` knows the provider.
 - [ ] **Fast answers can show later than they arrive** (p3) [perf] (added 2026-12-31)
@@ -99,20 +99,20 @@ Reviewed: 2026-12-31
 
 ## Options and settings
 
-- [ ] **`--prune 08d` fails, and `010d` means 8 days** (p2) [bug] (added 2026-12-31)
+- [x] **`--prune 08d` fails, and `010d` means 8 days** (p2) [bug] (added 2026-12-31) (done 2026-12-31 14:25)
   Numbers with a leading zero are read as octal: `--prune 08d` stops with "value too great for
   base", and `--prune 010d` would delete sessions from 8 days on, not 10. `--session 08` and
   `AI_ASK_COLUMNS=080` print the same bash error. Use `10#` where a number comes from outside.
-- [ ] **A bad `AI_ASK_RENDER_EVERY` ends the run mid-answer** (p3) [bug] (added 2026-12-31)
+- [x] **A bad `AI_ASK_RENDER_EVERY` ends the run mid-answer** (p3) [bug] (added 2026-12-31) (done 2026-12-31 14:25)
   `abc` gives "unbound variable" after the first block, and the turn is not saved. Check it at the
   start, as `AI_ASK_COLORS` is.
 
 ## Install, docs and CI
 
-- [ ] **Uninstalling from one checkout removes another's completions** (p3) [bug] (added 2026-12-31)
+- [x] **Uninstalling from one checkout removes another's completions** (p3) [bug] (added 2026-12-31) (done 2026-12-31 14:25)
   `scripts/install uninstall` leaves a command that points elsewhere alone, but still deletes the
   completions and man page. Skip those too in that case.
-- [ ] **CLAUDE.md's list of chat commands is out of date** (p3) [docs] (added 2026-12-31)
+- [x] **CLAUDE.md's list of chat commands is out of date** (p3) [docs] (added 2026-12-31) (done 2026-12-31 14:25)
   The "Chat and resume" note lists the `/word` commands without `/provider` and `/tools`. Point at
   `CHAT_COMMANDS` instead of repeating it.
 - [ ] **Close Dependabot's PR #1** (p3) [chore] (added 2026-12-31)

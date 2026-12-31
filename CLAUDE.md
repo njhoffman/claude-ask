@@ -56,7 +56,8 @@ through a pager with a themed status bar redrawn just below the streamed text
   started and then with its output; `GROQ_STREAM_JQ` passes them on as a `tool_use` and a `user`
   event, named `Search`, `Page`, `Find` and `Python`, which `tool_calls` counts for the turn and the
   usage log. A mark `【N†L1-L2】` cites the Nth thing the browser showed (searches count too), and
-  arrives in pieces, so `cited` holds one back until it is whole. Groq's docs give no price for tools
+  arrives in pieces, so `cited` holds one back until it is whole. The model writes the arguments:
+  `tool` skips an event of the wrong shape, since a `jq` error would end the answer. Groq's docs give no price for tools
   (looked for 2026-12-31) and the response none either, so no cost is made up. On the free plan they worked.
 
 - **Status bar themes**: `--theme minimal|bubbles|powerline` (catppuccin mocha
@@ -117,8 +118,7 @@ through a pager with a themed status bar redrawn just below the streamed text
   continuation lines. `bind -x` runs inside `IFS= read`, so IFS is empty
   there. `test/chat_terminal.bats` drives a pseudo-terminal
   with `test/helpers/pty_run.py`.
-  `chat_command` runs the `/word` commands (`/help`, `/effort`, `/model`,
-  `/theme`, `/yank`, `/retry`, `/status`, `/new`, `/exit`, `/quit`; `/editor` and `\\e` are
+  `chat_command` runs the `/word` commands (`CHAT_COMMANDS`; `/editor` and `\\e` are
   handled in `chat_loop`, which needs the composed text); a first word that is not `/[a-z]+`
   is a question.
 - **Effort and model**: `EFFORT` and `MODEL` (`-e`, `-m`, `AI_ASK_EFFORT`,
@@ -169,6 +169,8 @@ through a pager with a themed status bar redrawn just below the streamed text
   between `\e7` and `\e8`. `emit_text` clears the old bar before text goes over
   it when text reaches them. `test/screen.bats` reads real screens from a tmux pane; it starts below
   the top-left, where tmux's `scroll-on-clear` turns `\e[J` into history.
+- **Two at once**: `save_session` holds `flock` on `SESSION_DIR/.lock` (none on macOS) while it reads
+  and replaces a session, and `ln`s a new one to its name, so neither a turn nor a session is lost.
 - **Session files**: one per conversation; `turns` plus top-level first
   question, last answer and totals (`SESSION_JQ`). Files from before turns are
   read as one turn (`SESSION_TURNS_JQ`'s `turns_of`). Model and cwd come from

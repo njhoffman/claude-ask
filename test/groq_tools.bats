@@ -188,3 +188,27 @@ opened() { # INDEX URL
   [ "$status" -eq 0 ]
   grep -q -- "'--tools' 'search,code'" "$TEST_TEMP_DIR/tmux"
 }
+
+@test "tool calls of an odd shape: the answer still comes" {
+  local call
+  for call in '{"name":"browser.open","index":0,"arguments":"{\\"id\\":1,\\"cursor\\":\\"0\\"}"}' \
+    '{"name":"python","index":0,"arguments":{"code":"print(1)"},"output":{"a":1}}' \
+    '{"name":"browser.search","index":0,"arguments":"{}","output":"L1: URL: https://a.b/c","search_results":[]}' \
+    '{"name":["x"],"index":{"a":1},"arguments":"[1]","output":5}' \
+    '{"name":"browser.open","index":0,"arguments":"{\\"id\\":{\\"a\\":1},\\"cursor\\":[]}"}' '7'; do
+    reply "{\"executed_tools\":[$call]}" '{"content":"still here"}'
+    groq --tools=search "q"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"still here"* ]]
+  done
+  reply '{"executed_tools":[{"name":"python","index":0,"arguments":{"code":"print(1)"}}]}' '{"content":"x"}'
+  groq --tools=code --save-raw "raw one"
+  grep -q '"command":"print(1)"' "$SESSION_DIR/raw-one.jsonl"
+}
+
+@test "a link number and its page can be strings" {
+  reply '{"executed_tools":[{"name":"browser.search","index":0,"arguments":"{}","output":"L1: URL: https://s.x/","search_results":{"results":[{"url":"https://a.b/0"},{"url":"https://a.b/1"}]}}]}' \
+    '{"executed_tools":[{"name":"browser.open","index":1,"arguments":"{\"id\":\"1\",\"cursor\":\"0\"}"}]}' '{"content":"x"}'
+  groq --tools=search --save-raw "linked"
+  grep -q '"url":"https://a.b/1"' "$SESSION_DIR/linked.jsonl"
+}

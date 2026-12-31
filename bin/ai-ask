@@ -117,7 +117,7 @@ config_settings() {
   "$1" usage_limit 20 '[1-9][0-9]{0,8}' "How many requests --usage lists"
   "$1" colors auto 'auto|truecolor|256|16|none' "Color depth: auto, truecolor, 256, 16 or none"
   "$1" clipboard auto '.+' "Command that copies stdin, run with bash -c; auto finds one"
-  "$1" session_dir default 'default|[/~].*' "Where sessions are saved; default is ~/.local/share/ai-ask/sessions"
+  "$1" session_dir default 'default|/.*|~/.*' "Where sessions are saved; default is ~/.local/share/ai-ask/sessions"
   "$1" claude_args "" '.*' "Words for claude's command line, quoted as in a shell"
 }
 
@@ -341,7 +341,7 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-AI_ASK_VERSION="0.24.0"
+AI_ASK_VERSION="0.24.1"
 print_version() {
   printf 'ai-ask %s\n' "$AI_ASK_VERSION"
 }
@@ -1517,7 +1517,7 @@ while [[ $# -gt 0 ]]; do
     --history=*)
       SHOW_HISTORY=1
       HISTORY_LIMIT="${1#--history=}"
-      if [[ ! "$HISTORY_LIMIT" =~ ^[1-9][0-9]*$ ]]; then
+      if [[ ! "$HISTORY_LIMIT" =~ ^[1-9][0-9]{0,8}$ ]]; then
         echo "Error: --history= takes a number from 1" >&2
         exit 1
       fi
@@ -1558,7 +1558,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --prune)
-      if [[ $# -lt 2 || ! "$2" =~ ^[0-9]+[hdw]?$ ]]; then
+      if [[ $# -lt 2 || ! "$2" =~ ^[0-9]{1,6}[hdw]?$ ]]; then
         echo "Error: --prune takes an age: 30d, 8w, 12h, or a number of days" >&2
         exit 1
       fi
@@ -1779,7 +1779,16 @@ read_piped_input() {
   local tmp nul dir="${XDG_RUNTIME_DIR:-}"
   if [[ ! -d "$dir" || ! -w "$dir" ]]; then dir="${TMPDIR:-/tmp}"; fi
   tmp=$(umask 077 && mktemp "$dir/ai-ask-input.XXXXXX")
-  cat > "$tmp"
+  # Before cleanup's traps are set: a Ctrl-C while waiting must not leave it behind.
+  # In the background, or a trap would run only once the input ends
+  # shellcheck disable=SC2064 # the values now
+  trap "$(printf 'kill %d 2> /dev/null; rm -f %q' "$note" "$tmp")" EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  cat <&0 > "$tmp" &
+  # shellcheck disable=SC2064
+  trap "$(printf 'kill %d %d 2> /dev/null; rm -f %q' "$note" "$!" "$tmp")" EXIT
+  wait "$!" || true
   kill "$note" 2> /dev/null || true
   wait "$note" 2> /dev/null || true
   nul=$(tr -cd '\000' < "$tmp" | wc -c)
@@ -1790,6 +1799,7 @@ read_piped_input() {
   fi
   PIPED_INPUT=$(< "$tmp")
   rm -f "$tmp"
+  trap - EXIT INT TERM
 }
 
 # With a terminal on stdin (or the tests' stand-in, whose stdin is the typed
@@ -1944,6 +1954,10 @@ case "$COLOR_DEPTH" in
     exit 1
     ;;
 esac
+if [[ ! "${AI_ASK_RENDER_EVERY:-0}" =~ ^(0|[1-9][0-9]{0,8})$ ]]; then
+  echo "Error: AI_ASK_RENDER_EVERY must be a number of milliseconds" >&2
+  exit 1
+fi
 
 # Where the status bar and notes go. stdout, when it is a terminal; otherwise
 # stdout gets only the answer (no bar, cursor moves or colors in a file or a
@@ -2193,7 +2207,7 @@ read_term_cols() {
   else
     TERM_COLS="${COLUMNS:-0}"
   fi
-  [[ "$TERM_COLS" =~ ^[0-9]+$ ]] || TERM_COLS=0
+  if [[ "$TERM_COLS" =~ ^[0-9]{1,6}$ ]]; then TERM_COLS=$((10#$TERM_COLS)); else TERM_COLS=0; fi
 }
 
 # OUT N DIV: N / DIV with one decimal, truncated ("19.9" for 19900 / 1000),
@@ -2851,6 +2865,13 @@ newest_session_file() {
 newest_session_of() {
   local f
   session_files
+  if ((${#SESSION_FILES[@]} == 0)); then return 0; fi
+  # One jq for all of them, or when a file before it is not JSON one for each
+  if f=$(jq -nr --arg provider "$1" 'first(inputs | select((.provider // "claude") == $provider) | input_filename)' \
+    "${SESSION_FILES[@]}" 2> /dev/null); then
+    printf '%s' "$f"
+    return 0
+  fi
   for f in "${SESSION_FILES[@]}"; do
     if [[ "$(jq -r '.provider // "claude"' "$f" 2> /dev/null)" == "$1" ]]; then
       printf '%s' "$f"
@@ -3122,8 +3143,11 @@ new_session_name() {
 # the raw stream is also appended to NAME.jsonl. Prints the file's path.
 # The turn records EFFORT and MODEL (the -e and -m it was asked with) as
 # effort and model_option, and the model claude reported as model.
+# Another ai-ask can be saving too, even to the same session: a lock is held from
+# reading the file until it is replaced (where there is flock), and a new session
+# is linked to its name, which fails when that was taken meanwhile.
 save_session() {
-  local raw="$1" question="$2" file="${3:-}" name prev tmp args_json="[]"
+  local raw="$1" question="$2" file="${3:-}" name prev="" tmp args_json="[]" lock=""
   if [[ "$PROVIDER" == claude ]] && ((${#CLAUDE_ARGS[@]})); then
     # A word each with --arg: jq 1.6 cuts raw input at a NUL
     local word i=0 names="" arg_opts=()
@@ -3134,33 +3158,50 @@ save_session() {
     done
     args_json=$(jq -n -c "${arg_opts[@]}" "[$names]")
   fi
+  if command -v flock > /dev/null 2>&1 && { exec {lock}>> "$SESSION_DIR/.lock"; } 2> /dev/null; then
+    flock -w 10 "$lock" || debug_log "no lock on $SESSION_DIR after 10s, saving without"
+  else
+    lock=""
+  fi
   if [[ -n "$file" && -f "$file" ]]; then
     name=$(basename "$file" .json)
     prev="$file"
-  else
-    name=$(new_session_name "$raw" "$question")
-    file="${SESSION_DIR}/${name}.json"
-    prev=/dev/null
   fi
-  debug_log "saving session turn: name=$name file=$file"
-  # Written beside the target and moved, so a failed save leaves the old file
-  tmp="${file}.tmp.$$"
-  # Private: questions and piped input can hold anything. Only here, since
-  # the tools claude runs should keep the user's umask
-  if (
-    umask 077
-    # The question through a file: one argument can only be 128 KB
-    jq -nR --rawfile question <(printf '%s' "$question") --arg name "$name" --slurpfile prev "$prev" \
-      --arg provider "$PROVIDER" \
-      --arg tools "$TOOLS" --arg effort "${EFFORT:-}" --arg model_option "${MODEL:-}" \
-      --argjson claude_args "$args_json" \
-      "$SESSION_JQ" "$raw" > "$tmp"
-  ); then
+  while :; do
+    if [[ -z "$prev" ]]; then
+      name=$(new_session_name "$raw" "$question")
+      file="${SESSION_DIR}/${name}.json"
+    fi
+    debug_log "saving session turn: name=$name file=$file"
+    # Written beside the target and moved, so a failed save leaves the old file
+    tmp="${file}.tmp.$$"
+    # Private: questions and piped input can hold anything. Only here, since
+    # the tools claude runs should keep the user's umask
+    if ! (
+      umask 077
+      # The question through a file: one argument can only be 128 KB
+      jq -nR --rawfile question <(printf '%s' "$question") --arg name "$name" --slurpfile prev "${prev:-/dev/null}" \
+        --arg provider "$PROVIDER" \
+        --arg tools "$TOOLS" --arg effort "${EFFORT:-}" --arg model_option "${MODEL:-}" \
+        --argjson claude_args "$args_json" \
+        "$SESSION_JQ" "$raw" > "$tmp"
+    ); then
+      rm -f "$tmp"
+      if [[ -n "$lock" ]]; then exec {lock}>&-; fi
+      return 1
+    fi
+    if [[ -z "$prev" ]]; then
+      if ln "$tmp" "$file" 2> /dev/null; then
+        rm -f "$tmp"
+        break
+      elif [[ -e "$file" ]]; then
+        rm -f "$tmp"
+        continue
+      fi # else no hard links here
+    fi
     mv -f "$tmp" "$file"
-  else
-    rm -f "$tmp"
-    return 1
-  fi
+    break
+  done
   if [[ "$SAVE_RAW" -eq 1 ]]; then
     (
       umask 077
@@ -3168,6 +3209,7 @@ save_session() {
     )
     chmod 600 "${SESSION_DIR}/${name}.jsonl"
   fi
+  if [[ -n "$lock" ]]; then exec {lock}>&-; fi
   printf '%s\n' "$file"
 }
 
@@ -3685,10 +3727,10 @@ show_history() {
 find_session() {
   local arg="$1" f matches=()
   FOUND_SESSION=""
-  if [[ "$arg" =~ ^[0-9]+$ ]]; then
+  if [[ "$arg" =~ ^[0-9]{1,9}$ ]]; then
     session_files
-    if ((arg >= 1 && arg <= ${#SESSION_FILES[@]})); then
-      FOUND_SESSION="${SESSION_FILES[arg - 1]}"
+    if ((10#$arg >= 1 && 10#$arg <= ${#SESSION_FILES[@]})); then
+      FOUND_SESSION="${SESSION_FILES[10#$arg - 1]}"
       return 0
     fi
   fi
@@ -3781,10 +3823,11 @@ delete_session() {
 # timestamp saved in each decides; one with none is kept.
 prune_sessions() {
   local age="$1" seconds now i old=()
+  # 10#: a leading 0 does not make it octal
   case "$age" in
-    *h) seconds=$((${age%h} * 3600)) ;;
-    *w) seconds=$((${age%w} * 604800)) ;;
-    *) seconds=$((${age%d} * 86400)) ;;
+    *h) seconds=$((10#${age%h} * 3600)) ;;
+    *w) seconds=$((10#${age%w} * 604800)) ;;
+    *) seconds=$((10#${age%d} * 86400)) ;;
   esac
   session_files
   if ((${#SESSION_FILES[@]} > 0)); then
@@ -4504,26 +4547,31 @@ GROQ_STREAM_JQ='
     | show_ready;
   # A tool comes twice, when it starts and again with its output. It is passed on
   # as claude would: a tool_use, then a user event for its result.
-  def tool($tool):
-    ($tool.name // $tool.type // "tool") as $name
+  # The model writes the arguments, so any type can be there. An event that still
+  # cannot be read is left out: the answer goes on.
+  def tool_events($tool):
+    ($tool.name // $tool.type // "tool" | tostring) as $name
     | ($tool.index // 0 | tostring) as $key
-    | ([$tool.arguments | strings | fromjson? | objects] | first // {}) as $args
+    | ($tool.arguments | if type == "string" then . else null end) as $written
+    | ([$tool.arguments | objects, (strings | fromjson? | objects)] | first // {}) as $args
+    | ($args.cursor | tonumber? // -1) as $cursor
+    | ($args.id | if type == "string" and test("^[0-9]+$") then tonumber else . end) as $id
     | (if .started[$key] then . else
          .started[$key] = true | .gap = true
          | (if $name == "browser.search" then {name: "Search", input: {query: $args.query}}
             elif $name == "browser.open" then
-              {name: "Page", input: {url: (if $args.id | type == "string" then $args.id
-                 elif $args.id | type == "number" then .pages[$args.cursor // -1].links[$args.id]
+              {name: "Page", input: {url: (if $id | type == "string" then $id
+                 elif $id | type == "number" then .pages[$cursor].links[$id]
                  else null end)}}
             elif $name == "browser.find" then {name: "Find", input: {pattern: $args.pattern}}
             elif $name == "python" then
-              {name: "Python", input: {command: ($tool.arguments // "" | split("\n") | map(select(test("\\S"))) | join("; "))}}
+              {name: "Python", input: {command: ($written // $args.code // "" | tostring | split("\n") | map(select(test("\\S"))) | join("; "))}}
             else {name: $name, input: {}} end) as $use
          | say({type: "assistant", message: {content: [{type: "tool_use"} + $use]}})
        end)
     | if $tool.output == null and $tool.code_results == null then . else
         ([$tool.output | strings | capture("URL: (?<url>https?://\\S+)")?] | first) as $shown
-        | ([$tool.search_results.results[]? | objects]) as $found
+        | ([$tool.search_results | objects | .results | arrays | .[] | objects]) as $found
         | (if ($name | startswith("browser.")) and $shown != null then
              .pages += [{url: (if $name == "browser.search" then null else $shown.url end), links: [$found[].url]}]
            else . end)
@@ -4532,6 +4580,7 @@ GROQ_STREAM_JQ='
            else . end)
         | say({type: "user", message: {content: [{type: "tool_result"}]}})
       end;
+  def tool($tool): . as $before_it | try tool_events($tool) catch $before_it;
   def chunk:
     (if .id == null then
        .id = (.data.id // "groq-\(now | floor)")
@@ -4790,7 +4839,9 @@ ask_once() {
     if [[ -n "$stream_error" ]]; then
       printf 'ai-ask: %s\n' "$stream_error" >&2
     elif [[ "$claude_status" -ne 0 ]]; then
-      printf 'ai-ask: %s exited with status %d\n' "$CLAUDE_BIN" "$claude_status" >&2
+      local asked="$CLAUDE_BIN"
+      if [[ "$PROVIDER" == groq ]]; then asked="reading Groq's answer"; fi
+      printf 'ai-ask: %s exited with status %d\n' "$asked" "$claude_status" >&2
     else
       printf 'ai-ask: the response ended without a result\n' >&2
     fi
@@ -4984,6 +5035,10 @@ resume_session() {
     fi
     PROVIDER="${fields[11]}"
     provider_defaults
+  fi
+  if [[ "$PROVIDER" != claude ]] && ((${#CLAUDE_CLI_ARGS[@]})); then
+    echo "ai-ask: --claude-arg is only for claude, and $(basename "$file" .json) is with $PROVIDER" >&2
+    return 1
   fi
   CONV_FILE="$file"
   CONV_SESSION_ID="${fields[0]}"

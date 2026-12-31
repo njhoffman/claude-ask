@@ -336,3 +336,30 @@ bar_with() {
     [[ "$clean" == *"sonnet 4.5"* ]]
   done
 }
+
+@test "numbers with a leading zero are decimal, and too long ones refused" {
+  three_sessions
+  run "$SCRIPT_PATH" --prune=0000 < /dev/null
+  [[ "$output" == *"--force"* ]]
+  run "$SCRIPT_PATH" --prune=08d < /dev/null
+  [[ "$output" == *"oldest"* && "$output" != *"value too great"* ]]
+  # 010 is 10: a session 9 days old stays
+  jq --arg t "$(date -u -d '-9 days' +%FT%TZ)" '.timestamp = $t' "$SESSION_DIR/oldest.json" > "$SESSION_DIR/nine.json"
+  run "$SCRIPT_PATH" --prune=010d --force
+  [ -f "$SESSION_DIR/nine.json" ]
+  run "$SCRIPT_PATH" --prune=99999999999999999999 --force
+  [ "$status" -eq 1 ]
+  [ -f "$SESSION_DIR/newest.json" ]
+  run "$SCRIPT_PATH" --session 08
+  [[ "$output" == *"Session not found: 08"* && "$output" != *"value too great"* ]]
+  AI_ASK_COLUMNS=080 run "$SCRIPT_PATH" --no-pager "q"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"value too great"* ]]
+}
+
+@test "a bad AI_ASK_RENDER_EVERY is an error before anything is asked" {
+  AI_ASK_RENDER_EVERY=abc run "$SCRIPT_PATH" "q"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"AI_ASK_RENDER_EVERY must be"* ]]
+  [ ! -s "$CLAUDE_STUB_LOG" ]
+}
