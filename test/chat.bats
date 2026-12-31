@@ -9,7 +9,7 @@ setup() {
   common_setup
   export CLAUDE_STUB_LOG="$TEST_TEMP_DIR/calls"
   # bats has no terminal on stdin; this lets the chat read piped questions
-  export CLAUDE_ASK_FORCE_INTERACTIVE=1
+  export AI_ASK_FORCE_INTERACTIVE=1
 }
 
 # chat LINES...: run the script as a chat fed these lines on stdin
@@ -103,11 +103,11 @@ SID="full-session-001"
 @test "chat: questions are kept in the history file" {
   CHAT_ARGS=()
   chat "remember me"
-  grep -qx "remember me" "$XDG_STATE_HOME/claude-ask/history"
+  grep -qx "remember me" "$XDG_STATE_HOME/ai-ask/history"
 }
 
 @test "-i: answers the question, then keeps chatting" {
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager -i "first" < <(printf 'second\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager -i "first" < <(printf 'second\n')
   [ "$status" -eq 0 ]
   [ "$(wc -l < "$CLAUDE_STUB_LOG")" -eq 2 ]
   [ "$(jq -r '.turn_count' "$SESSION_DIR/first.json")" = "2" ]
@@ -142,7 +142,7 @@ SID="full-session-001"
 
 @test "chat: /retry with nothing to retry, or after an answer, says why and asks nothing" {
   export CLAUDE_STUB_FIXTURE="$FIXTURES_DIR/retry_answer.jsonl"
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run --separate-stderr "$SCRIPT_PATH" --no-pager \
+  AI_ASK_FORCE_INTERACTIVE=1 run --separate-stderr "$SCRIPT_PATH" --no-pager \
     < <(printf '/retry\nfirst\n/retry\n/retry now\n')
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"no question has been asked in this chat to retry"* ]]
@@ -154,7 +154,7 @@ SID="full-session-001"
 @test "chat: /retry after a failed later turn resumes at the last answer" {
   export CLAUDE_STUB_FIXTURE="$FIXTURES_DIR/retry_answer.jsonl"
   export CLAUDE_STUB_FAIL_CALL=2
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run --separate-stderr "$SCRIPT_PATH" --no-pager \
+  AI_ASK_FORCE_INTERACTIVE=1 run --separate-stderr "$SCRIPT_PATH" --no-pager \
     < <(printf 'first\nsecond\n/retry\n')
   [ "$(wc -l < "$CLAUDE_STUB_LOG")" -eq 3 ]
   local third
@@ -166,7 +166,7 @@ SID="full-session-001"
 @test "chat: /retry after a failed first question starts a new session" {
   export CLAUDE_STUB_FIXTURE="$FIXTURES_DIR/retry_answer.jsonl"
   export CLAUDE_STUB_FAIL_CALL=1
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run --separate-stderr "$SCRIPT_PATH" --no-pager \
+  AI_ASK_FORCE_INTERACTIVE=1 run --separate-stderr "$SCRIPT_PATH" --no-pager \
     < <(printf 'first\n/retry\n')
   [ "$(wc -l < "$CLAUDE_STUB_LOG")" -eq 2 ]
   [[ "$(sed -n 2p "$CLAUDE_STUB_LOG")" != *"--resume"* ]]
@@ -177,7 +177,7 @@ SID="full-session-001"
 @test "chat: /retry in a session saved without message ids refuses" {
   old_session legacy 5
   export CLAUDE_STUB_FAIL_CALL=1
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run --separate-stderr "$SCRIPT_PATH" --no-pager -r \
+  AI_ASK_FORCE_INTERACTIVE=1 run --separate-stderr "$SCRIPT_PATH" --no-pager -r \
     < <(printf 'again\n/retry\n')
   [[ "$stderr" == *"saved before /retry could leave a turn out"* ]]
   [ "$(wc -l < "$CLAUDE_STUB_LOG")" -eq 1 ]
@@ -199,7 +199,7 @@ old_session() {
 }
 
 @test "-r QUESTION: asks in the newest session and adds the turn to it" {
-  unset CLAUDE_ASK_FORCE_INTERACTIVE
+  unset AI_ASK_FORCE_INTERACTIVE
   old_session older 60
   old_session newest 5
   run "$SCRIPT_PATH" --no-pager -r "follow up" < /dev/null
@@ -289,7 +289,7 @@ old_session() {
 # --resume=ID|N
 # ---------------------------------------------------------------------------
 @test "--resume=N continues the Nth newest session, not the newest" {
-  unset CLAUDE_ASK_FORCE_INTERACTIVE
+  unset AI_ASK_FORCE_INTERACTIVE
   old_session older 60
   old_session newest 5
   run "$SCRIPT_PATH" --no-pager --resume=2 "follow up" < /dev/null
@@ -300,7 +300,7 @@ old_session() {
 }
 
 @test "--resume=NAME and --resume=PREFIX find the session" {
-  unset CLAUDE_ASK_FORCE_INTERACTIVE
+  unset AI_ASK_FORCE_INTERACTIVE
   old_session git-bare-repo 60
   old_session newest 5
   run "$SCRIPT_PATH" --no-pager --resume=git-bare-repo "q1" < /dev/null
@@ -322,7 +322,7 @@ old_session() {
 }
 
 @test "--resume= with an unknown or ambiguous session is an error" {
-  unset CLAUDE_ASK_FORCE_INTERACTIVE
+  unset AI_ASK_FORCE_INTERACTIVE
   old_session git-one 60
   old_session git-two 5
   run "$SCRIPT_PATH" --no-pager --resume=nothing "q" < /dev/null
@@ -342,7 +342,7 @@ old_session() {
 
 @test "--resume= is passed on by --split" {
   export PATH="$STUB_DIR:$PATH" TMUX="/tmp/fake,1,0" CLAUDE_STUB_TMUX_LOG="$TEST_TEMP_DIR/tmux"
-  unset CLAUDE_ASK_FORCE_INTERACTIVE
+  unset AI_ASK_FORCE_INTERACTIVE
   run "$SCRIPT_PATH" --split --resume=3 "q"
   grep -q -- " '--resume=3' '-i'$" "$CLAUDE_STUB_TMUX_LOG"
   run "$SCRIPT_PATH" --split -r "q"

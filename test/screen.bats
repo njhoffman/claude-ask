@@ -17,7 +17,7 @@ setup() {
   command -v tmux > /dev/null || skip "tmux is not installed"
   export TMUX_TMPDIR="$TEST_TEMP_DIR" TERM=xterm-256color
   # The real width and no stand-ins: tmux gives it a terminal
-  unset CLAUDE_ASK_COLUMNS CLAUDE_ASK_FORCE_TTY
+  unset AI_ASK_COLUMNS AI_ASK_FORCE_TTY
 }
 
 teardown() {
@@ -35,7 +35,7 @@ fixture_of() {
   printf '%s\n' '{"type":"result","is_error":false,"result":"x","session_id":"s1","total_cost_usd":0.1,"duration_ms":100,"usage":{"input_tokens":1,"output_tokens":2}}'
 }
 
-# on_screen WIDTH HEIGHT: run claude-ask on $FIXTURE in a pane and leave the
+# on_screen WIDTH HEIGHT: run ai-ask on $FIXTURE in a pane and leave the
 # pane's text in screen_text, without the status bar's lines. A line is printed
 # first, as a shell prompt would: at the very top-left, tmux's scroll-on-clear
 # moves the screen into its history on \e[J.

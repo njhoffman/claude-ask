@@ -17,8 +17,8 @@ test *ARGS:
 
 # shellcheck the script, the bash completion it prints, and the test helpers
 lint:
-    shellcheck bin/claude-ask
-    bin/claude-ask --completions bash | shellcheck -s bash -
+    shellcheck bin/ai-ask
+    bin/ai-ask --completions bash | shellcheck -s bash -
     shellcheck -s bash -x test/stubs/* test/test_helper.bash test/smoke.sh scripts/*
 
 # put the current --help into README.md (a test checks it is there)
@@ -29,7 +29,7 @@ readme-help:
 smoke:
     test/smoke.sh
 
-# symlink bin/claude-ask into ~/.local/bin (or $XDG_BIN_HOME), refusing to
+# symlink bin/ai-ask into ~/.local/bin (or $XDG_BIN_HOME), refusing to
 # replace anything but a symlink, and write the shell completions where zsh
 # (fpath), bash-completion and fish look, and the man page; run it again after
 # an update for new options

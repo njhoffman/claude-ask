@@ -11,7 +11,7 @@ if [[ "$readme" != *"$begin"*"$end"* ]]; then
   echo "readme-help: README.md has no help markers" >&2
   exit 1
 fi
-help=$(env -u FZF_PREVIEW_COLUMNS -u CLICOLOR_FORCE NO_COLOR=1 COLUMNS=80 "$root/bin/claude-ask" --help)
+help=$(env -u FZF_PREVIEW_COLUMNS -u CLICOLOR_FORCE NO_COLOR=1 COLUMNS=80 "$root/bin/ai-ask" --help)
 new="${readme%%"$begin"*}$begin"$'\n```text\n'"$help"$'\n```\n'"$end${readme#*"$end"}"
 if [[ "${1:-}" == --print ]]; then
   printf '%s\n' "$new"

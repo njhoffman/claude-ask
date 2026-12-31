@@ -20,7 +20,7 @@ help_section() { awk -v h="$1:" '$0 == h { on = 1; next } /^[^ ]/ { on = 0 } on 
 # topics: every value that has a page
 topics() {
   (
-    source_claude_ask
+    source_ai_ask
     show() { printf '%s\n' "$2"; }
     help_topics show
   )
@@ -30,11 +30,11 @@ topics() {
   run --separate-stderr "$SCRIPT_PATH" --help
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
-  [[ "${lines[0]}" =~ ^claude-ask\ -\ (.*[^.])$ ]]
+  [[ "${lines[0]}" =~ ^ai-ask\ -\ (.*[^.])$ ]]
   [ "${#BASH_REMATCH[1]}" -le 70 ]
   [ "$(grep -E '^[^ ]' <<< "$output" | tail -n +2 | paste -sd' ')" = \
     "Usage: Description: Arguments: Switches: Environment: Files: Examples:" ]
-  [ "$("$SCRIPT_PATH" --help | grep -c '^$')" -eq 9 ] # 7 sections, 2 between paragraphs
+  [ "$("$SCRIPT_PATH" --help | grep -c '^$')" -eq 10 ] # 7 sections, 3 between paragraphs
   ! "$SCRIPT_PATH" --help | grep -q ' $'
   [ "$(help_section Examples <<< "$output" | grep -cE '^  [^ ]')" -le 5 ]
   [ "$(help_section Examples <<< "$output" | grep -cE '^      [^ ]')" -eq "$(help_section Examples <<< "$output" | grep -cE '^  [^ ]')" ]
@@ -44,7 +44,7 @@ topics() {
   local whole
   whole=$("$SCRIPT_PATH" --help)
   [ "$("$SCRIPT_PATH" -h)" = "$whole" ]
-  [ "$(env -u SESSION_DIR HOME=/nonexistent XDG_STATE_HOME=/nonexistent CLAUDE_ASK_ARGS='"' CLAUDE_ASK_EFFORT=bad "$SCRIPT_PATH" --help)" = "$whole" ]
+  [ "$(env -u SESSION_DIR HOME=/nonexistent XDG_STATE_HOME=/nonexistent AI_ASK_ARGS='"' AI_ASK_EFFORT=bad "$SCRIPT_PATH" --help)" = "$whole" ]
   mkdir "$TEST_TEMP_DIR/bin"
   ln -s "$(command -v bash)" "$(command -v env)" "$TEST_TEMP_DIR/bin/"
   [ "$(PATH="$TEST_TEMP_DIR/bin" "$SCRIPT_PATH" --help)" = "$whole" ]
@@ -111,15 +111,15 @@ for l in lines:
   done <<< "$output"
 }
 
-@test "--help: no color with NO_COLOR, CLAUDE_ASK_COLORS=none or a dumb terminal" {
+@test "--help: no color with NO_COLOR, AI_ASK_COLORS=none or a dumb terminal" {
   [[ "$(NO_COLOR=1 CLICOLOR_FORCE=1 "$SCRIPT_PATH" --help)" != *$'\e'* ]]
-  [[ "$(CLAUDE_ASK_COLORS=none CLICOLOR_FORCE=1 "$SCRIPT_PATH" --help)" != *$'\e'* ]]
+  [[ "$(AI_ASK_COLORS=none CLICOLOR_FORCE=1 "$SCRIPT_PATH" --help)" != *$'\e'* ]]
   TERM=dumb run python3 "$BATS_TEST_DIRNAME/helpers/pty_run.py" -- "$SCRIPT_PATH" --help
   [[ "$output" != *$'\e['* ]]
 }
 
 @test "--help TOPIC: every value a switch takes has a page" {
-  source_claude_ask
+  source_ai_ask
   local value known
   known=" $(topics | paste -sd' ') "
   for value in "${PROVIDERS[@]}" ${EFFORT_LEVELS//,/} "${MODEL_ALIASES[@]}" "${THEMES[@]}" h v auto bash zsh fish; do
@@ -129,7 +129,7 @@ for l in lines:
     run --separate-stderr "$SCRIPT_PATH" --help "$value"
     [ "$status" -eq 0 ]
     [ -z "$stderr" ]
-    [[ "${lines[0]}" == "claude-ask $value - "?* ]]
+    [[ "${lines[0]}" == "ai-ask $value - "?* ]]
     [ "$(grep -E '^[^ ]' <<< "$output" | tail -n +2 | paste -sd' ')" = "Usage: Description: Examples:" ]
     help_section Examples <<< "$output" | grep -qE '^      [^ ]'
   done < <(topics)
@@ -164,14 +164,14 @@ for l in lines:
 }
 
 @test "--manpage: every switch, value and variable, and man reads it cleanly" {
-  "$SCRIPT_PATH" --manpage > "$TEST_TEMP_DIR/claude-ask.1"
-  head -1 "$TEST_TEMP_DIR/claude-ask.1" | grep -qF "$(cat "$SCRIPT_DIR/VERSION")"
+  "$SCRIPT_PATH" --manpage > "$TEST_TEMP_DIR/ai-ask.1"
+  head -1 "$TEST_TEMP_DIR/ai-ask.1" | grep -qF "$(cat "$SCRIPT_DIR/VERSION")"
   local name
   while read -r name; do
-    grep -qF -- "${name//-/\\-}" "$TEST_TEMP_DIR/claude-ask.1"
-  done < <("$SCRIPT_PATH" --help | grep -oE -- '--[a-z-]+|CLAUDE_ASK_[A-Z_]+' | sort -u; topics)
+    grep -qF -- "${name//-/\\-}" "$TEST_TEMP_DIR/ai-ask.1"
+  done < <("$SCRIPT_PATH" --help | grep -oE -- '--[a-z-]+|AI_ASK_[A-Z_]+' | sort -u; topics)
   command -v groff > /dev/null || skip "groff is not installed"
-  run groff -man -Tutf8 -ww -z "$TEST_TEMP_DIR/claude-ask.1"
+  run groff -man -Tutf8 -ww -z "$TEST_TEMP_DIR/ai-ask.1"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }

@@ -5,11 +5,11 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-script="${CLAUDE_ASK_SMOKE_SCRIPT:-$root/bin/claude-ask}"
+script="${AI_ASK_SMOKE_SCRIPT:-$root/bin/ai-ask}"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export SESSION_DIR="$work/sessions" XDG_STATE_HOME="$work/state"
-unset CLAUDE_ASK_ARGS CLAUDE_ASK_FULL CLAUDE_ASK_MODEL CLAUDE_ASK_EFFORT
+unset AI_ASK_ARGS AI_ASK_FULL AI_ASK_MODEL AI_ASK_EFFORT
 failed=0
 
 check() {
@@ -87,7 +87,7 @@ if [[ -n "$file" ]]; then
   printf 'resuming at the first answer, as /retry does (4 of 4)...\n'
   uuid=$(jq -r '.turns[0].assistant_uuid // ""' "$file")
   check "the first turn saved its answer's message id" test -n "$uuid"
-  branch=$("${CLAUDE_ASK_BIN:-claude}" -p --model haiku --output-format json \
+  branch=$("${AI_ASK_BIN:-claude}" -p --model haiku --output-format json \
     --resume "$(jq -r .session_id "$file")" --resume-session-at "$uuid" \
     <<< "Did I ever ask you to reply with exactly: done? Reply with only yes or no." \
     2> "$work/err4" | jq -r '.result // ""') || cat "$work/err4" >&2

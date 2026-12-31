@@ -43,11 +43,11 @@ setup() {
 @test "short flags can be bundled" {
   run "$SCRIPT_PATH" --no-pager "first"
   : > "$CLAUDE_STUB_LOG"
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager -ir < <(printf 'again\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager -ir < <(printf 'again\n')
   [ "$status" -eq 0 ]
   grep -q -- '--resume' "$CLAUDE_STUB_LOG"
   : > "$CLAUDE_STUB_LOG"
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager -ie high "q" < /dev/null
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager -ie high "q" < /dev/null
   [ "$status" -eq 0 ]
   grep -q -- '--effort high' "$CLAUDE_STUB_LOG"
 }
@@ -79,7 +79,7 @@ setup() {
 }
 
 @test "the tool is cleared by its result, by text and by the end" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   process_stream_line '{"type":"assistant","message":{"id":"m","content":[{"type":"thinking","thinking":"x"}]}}'
   [ "$is_thinking" -eq 1 ]
@@ -99,7 +99,7 @@ setup() {
 }
 
 @test "a long tool detail is cut to the width" {
-  source_claude_ask
+  source_ai_ask
   local long
   long=$(printf 'x%.0s' {1..300})
   TERM_COLS=80
@@ -117,7 +117,7 @@ setup() {
 }
 
 @test "the activity row is cut by columns: wide characters count as two" {
-  source_claude_ask
+  source_ai_ask
   local wide plain
   wide=$(printf '文%.0s' {1..40})
   TERM_COLS=30
@@ -137,7 +137,7 @@ setup() {
 }
 
 @test "the activity row: tool and agents together, empty when neither runs" {
-  source_claude_ask
+  source_ai_ask
   TERM_COLS=200
   render_stream_activity act "Read: a" "helper"
   [ "$(printf '%s' "$act" | strip_ansi)" = "  Read: a | agent: helper" ]
@@ -172,12 +172,12 @@ STUB
   chmod +x "$TEST_TEMP_DIR/ed"
   export EDITOR="$TEST_TEMP_DIR/ed --wait"
   unset VISUAL
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf '\\e\nexit\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf '\\e\nexit\n')
   [ "$status" -eq 0 ]
   [[ "$(cat "$TEST_TEMP_DIR/ed-args")" == "--wait "*question.md ]]
   grep -qF '| from --wait' "$CLAUDE_STUB_LOG"
   export VISUAL="$TEST_TEMP_DIR/ed --visual"
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf '\\e\nexit\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf '\\e\nexit\n')
   grep -qF '| from --visual' "$CLAUDE_STUB_LOG"
 }
 
@@ -207,7 +207,7 @@ STUB
 
 # Three turns in one session
 three_turns() {
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 "$SCRIPT_PATH" --no-pager > /dev/null 2>&1 < <(printf 'one\ntwo\nthree\n')
+  AI_ASK_FORCE_INTERACTIVE=1 "$SCRIPT_PATH" --no-pager > /dev/null 2>&1 < <(printf 'one\ntwo\nthree\n')
 }
 
 @test "--session with several turns: one pager over them all" {
@@ -247,13 +247,13 @@ pty_chat() {
   pty_chat 'expect:> ' 'send:aaa\rbbb\r' 'expect:chunks' 'expect:> ' 'send:exit\r'
   [ "$status" -eq 0 ]
   # One entry, on one line
-  [ "$(cat "$XDG_STATE_HOME/claude-ask/history")" = "aaa⏎bbb" ]
+  [ "$(cat "$XDG_STATE_HOME/ai-ask/history")" = "aaa⏎bbb" ]
   : > "$CLAUDE_STUB_LOG"
   pty_chat 'expect:> ' 'send:\x1b[A' 'expect:aaa⏎bbb' 'send:\r' 'expect:chunks' 'expect:> ' 'send:exit\r'
   [ "$(wc -l < "$CLAUDE_STUB_LOG")" -eq 1 ]
   grep -qF '| aaa\nbbb' "$CLAUDE_STUB_LOG"
   # Asked again: the same one entry again
-  [ "$(grep -c 'aaa⏎bbb' "$XDG_STATE_HOME/claude-ask/history")" -eq 2 ]
+  [ "$(grep -c 'aaa⏎bbb' "$XDG_STATE_HOME/ai-ask/history")" -eq 2 ]
 }
 
 @test "a recalled multi-line question that starts with /word is still a question" {
@@ -265,7 +265,7 @@ pty_chat() {
 }
 
 @test "a history file from before the mark still works" {
-  local hist="$XDG_STATE_HOME/claude-ask/history"
+  local hist="$XDG_STATE_HOME/ai-ask/history"
   mkdir -p "${hist%/*}"
   printf 'old one\nold two\n' > "$hist"
   pty_chat 'expect:> ' 'send:\x1b[A' 'sleep:0.3' 'send:\x1b[A' 'sleep:0.3' 'send:\r' 'expect:chunks' 'expect:> ' 'send:exit\r'
@@ -277,17 +277,17 @@ pty_chat() {
   export HOME="$TEST_TEMP_DIR/home" XDG_DATA_HOME="$TEST_TEMP_DIR/data"
   unset SESSION_DIR
   run "$SCRIPT_PATH" --no-pager "q"
-  [ -f "$XDG_DATA_HOME/claude-ask/sessions/q.json" ]
-  [ "$(stat -c %a "$XDG_DATA_HOME/claude-ask/sessions")" = 700 ]
+  [ -f "$XDG_DATA_HOME/ai-ask/sessions/q.json" ]
+  [ "$(stat -c %a "$XDG_DATA_HOME/ai-ask/sessions")" = 700 ]
   unset XDG_DATA_HOME
   run "$SCRIPT_PATH" --no-pager "r"
-  [ -f "$HOME/.local/share/claude-ask/sessions/r.json" ]
+  [ -f "$HOME/.local/share/ai-ask/sessions/r.json" ]
 }
 
 @test "sessions in the old place move once, and say so" {
   export HOME="$TEST_TEMP_DIR/home"
   unset SESSION_DIR
-  local old="$HOME/.local/share/claude/cli-sessions" new="$HOME/.local/share/claude-ask/sessions"
+  local old="$HOME/.local/share/claude/cli-sessions" new="$HOME/.local/share/ai-ask/sessions"
   mkdir -p "$old"
   printf '{"question":"q","answer":"kept","session_id":"s"}' > "$old/kept.json"
   run --separate-stderr "$SCRIPT_PATH" --no-pager --session kept
@@ -302,7 +302,7 @@ pty_chat() {
 
 @test "the old place is left alone when the new one exists or SESSION_DIR is set" {
   export HOME="$TEST_TEMP_DIR/home"
-  local old="$HOME/.local/share/claude/cli-sessions" new="$HOME/.local/share/claude-ask/sessions"
+  local old="$HOME/.local/share/claude/cli-sessions" new="$HOME/.local/share/ai-ask/sessions"
   mkdir -p "$old"
   printf '{}' > "$old/kept.json"
   # SESSION_DIR from common_setup is set
@@ -332,12 +332,12 @@ pty_chat() {
 
 @test "--history fits the width, and drops the name when very narrow" {
   run "$SCRIPT_PATH" --no-pager "a question long enough that it has to be cut somewhere in the table"
-  CLAUDE_ASK_COLUMNS=90 run "$SCRIPT_PATH" --history
+  AI_ASK_COLUMNS=90 run "$SCRIPT_PATH" --history
   [ "$status" -eq 0 ]
   [ "${#output}" -le 90 ]
   [[ "$output" == *"…"* ]]
   [[ "$output" == *"a-question-long"* ]]
-  CLAUDE_ASK_COLUMNS=40 run "$SCRIPT_PATH" --history
+  AI_ASK_COLUMNS=40 run "$SCRIPT_PATH" --history
   [ "${#output}" -le 40 ]
   [[ "$output" != *"a-question-long"* ]]
   [[ "$output" == *"a quest"* ]]
@@ -347,7 +347,7 @@ pty_chat() {
   export LANG=C.UTF-8
   run "$SCRIPT_PATH" --no-pager "short"
   run "$SCRIPT_PATH" --no-pager "日本語の質問です、これは四十文字を超えるとても長い質問の例です、さらに続けます、もっともっと"
-  CLAUDE_ASK_COLUMNS=100 run "$SCRIPT_PATH" --history
+  AI_ASK_COLUMNS=100 run "$SCRIPT_PATH" --history
   local line prefix bars=()
   while IFS= read -r line; do
     # Where the last separator is, in columns
@@ -361,6 +361,6 @@ pty_chat() {
 
 @test "--history to a pipe keeps its full width" {
   run "$SCRIPT_PATH" --no-pager "a question long enough that it has to be cut somewhere in the table"
-  run env -u CLAUDE_ASK_COLUMNS -u CLAUDE_ASK_FORCE_TTY "$SCRIPT_PATH" --history
+  run env -u AI_ASK_COLUMNS -u AI_ASK_FORCE_TTY "$SCRIPT_PATH" --history
   [[ "$output" == *"a question long enough that it has to b…"* ]]
 }

@@ -9,9 +9,9 @@ load test_helper
 
 setup() {
   common_setup
-  BASH_COMP="$TEST_TEMP_DIR/claude-ask.bash"
-  ZSH_COMP="$TEST_TEMP_DIR/_claude-ask"
-  FISH_COMP="$TEST_TEMP_DIR/claude-ask.fish"
+  BASH_COMP="$TEST_TEMP_DIR/ai-ask.bash"
+  ZSH_COMP="$TEST_TEMP_DIR/_ai-ask"
+  FISH_COMP="$TEST_TEMP_DIR/ai-ask.fish"
   "$SCRIPT_PATH" --completions bash > "$BASH_COMP"
   "$SCRIPT_PATH" --completions zsh > "$ZSH_COMP"
   "$SCRIPT_PATH" --completions=fish > "$FISH_COMP"
@@ -19,13 +19,13 @@ setup() {
   source "$BASH_COMP"
 }
 
-# comp WORD...: complete the last WORD of "claude-ask WORD...", as bash
+# comp WORD...: complete the last WORD of "ai-ask WORD...", as bash
 # splits it (an = is a word of its own)
 comp() {
-  COMP_WORDS=(claude-ask "$@")
+  COMP_WORDS=(ai-ask "$@")
   COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
   COMPREPLY=()
-  _claude_ask
+  _ai_ask
 }
 
 # session NAME AGE: a saved session file AGE minutes old
@@ -37,7 +37,7 @@ session() {
 # Every form of every switch, from the list they are all made from
 help_options() {
   (
-    source_claude_ask
+    source_ai_ask
     show() { printf '%s\n' "$1" "$2"; }
     help_switches show
   ) | grep -vx -- - | sort -u
@@ -131,16 +131,16 @@ help_options() {
   [ "${#COMPREPLY[@]}" -eq 0 ]
 }
 
-@test "bash: it is registered for claude-ask" {
-  run complete -p claude-ask
+@test "bash: it is registered for ai-ask" {
+  run complete -p ai-ask
   [ "$status" -eq 0 ]
-  [[ "$output" == *"-F _claude_ask claude-ask"* ]]
+  [[ "$output" == *"-F _ai_ask ai-ask"* ]]
 }
 
 @test "all three cover every switch" {
   local opt missing=()
   while IFS= read -r opt; do
-    [[ " $(echo $_claude_ask_options) " == *" $opt "* ]] || missing+=("bash:$opt")
+    [[ " $(echo $_ai_ask_options) " == *" $opt "* ]] || missing+=("bash:$opt")
     grep -qF -e ")$opt[" -e ")$opt=[" -e ")$opt=-[" -e "*$opt=[" "$ZSH_COMP" || missing+=("zsh:$opt")
     case "$opt" in
       --*) grep -qE -- "-l ${opt#--}( |\$)" "$FISH_COMP" || missing+=("fish:$opt") ;;
@@ -155,15 +155,15 @@ help_options() {
 }
 
 @test "bash and zsh: every kind of value is offered, in the script's order" {
-  source_claude_ask
+  source_ai_ask
   local kind
   for kind in "${HELP_KINDS[@]}"; do
     values_of "$kind"
     [ "${#VALUES_OF[@]}" -ge 2 ]
     if [[ "$kind" == model ]]; then
-      grep -qF -- "_claude_ask_models ${VALUES_OF[*]})" "$BASH_COMP"
+      grep -qF -- "_ai_ask_models ${VALUES_OF[*]})" "$BASH_COMP"
     else
-      grep -qF -- "$kind) _claude_ask_reply \"\$2\" ${VALUES_OF[*]} ;;" "$BASH_COMP"
+      grep -qF -- "$kind) _ai_ask_reply \"\$2\" ${VALUES_OF[*]} ;;" "$BASH_COMP"
     fi
     grep -qF -- "'${VALUES_OF[0]}:${VALUES_TEXT[0]}'" "$ZSH_COMP"
   done
@@ -209,7 +209,7 @@ help_options() {
     _describe() { print -rl -- "${(@P)${@[-1]}}" }
     compdef() { }
     source "$1"
-    _claude-ask_sessions' zsh "$ZSH_COMP"
+    _ai-ask_sessions' zsh "$ZSH_COMP"
   [ "$status" -eq 0 ]
   [ "$output" = $'newest\nmiddle\nold-one' ]
 }
@@ -220,11 +220,11 @@ help_options() {
     _arguments() { print -rl -- "$@" }
     compdef() { }
     source "$1"
-    _claude-ask' zsh "$ZSH_COMP"
+    _ai-ask' zsh "$ZSH_COMP"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"--effort=[Effort (thinking) level]:LEVEL:_claude-ask_effort"* ]]
-  [[ "$output" == *"--theme=[Status bar theme]:THEME:_claude-ask_theme"* ]]
-  [[ "$output" == *"--resume=-["*"::ID|N:_claude-ask_sessions"* ]]
+  [[ "$output" == *"--effort=[Effort (thinking) level]:LEVEL:_ai-ask_effort"* ]]
+  [[ "$output" == *"--theme=[Status bar theme]:THEME:_ai-ask_theme"* ]]
+  [[ "$output" == *"--resume=-["*"::ID|N:_ai-ask_sessions"* ]]
   [[ "$output" == *"[Copy the answer's code blocks"* ]]
 }
 
@@ -237,7 +237,7 @@ send() { zpty -w z "$1" }
 send "PS1=; unset zle_bracketed_paste; stty cols 200 rows 60; autoload -Uz compinit; compinit -D -u; LISTMAX=1000"
 send "zstyle ':completion:*' verbose yes; source $1; print READY"
 zpty -r -m z x '*READY*READY*' 2>/dev/null
-zpty -w -n z "claude-ask $2"$'\t\t'
+zpty -w -n z "ai-ask $2"$'\t\t'
 repeat 30; do sleep 0.1; while zpty -r -t z x; do print -rn -- "$x"; done; done
 zpty -d z
 ZSH
@@ -250,15 +250,15 @@ ZSH
 @test "zsh: sourced it registers itself, autoloaded it completes" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -fc 'compdef() { print -r -- "compdef $*" }; source "$1"' zsh "$ZSH_COMP"
-  [ "$output" = "compdef _claude-ask claude-ask" ]
-  head -1 "$ZSH_COMP" | grep -qx '#compdef claude-ask'
+  [ "$output" = "compdef _ai-ask ai-ask claude-ask groq-ask" ]
+  head -1 "$ZSH_COMP" | grep -qx '#compdef ai-ask claude-ask groq-ask'
 }
 
 @test "--completions: each shell, and anything else is refused" {
   for shell in bash zsh fish; do
     run "$SCRIPT_PATH" --completions "$shell"
     [ "$status" -eq 0 ]
-    [[ "$output" == *"claude-ask"* ]]
+    [[ "$output" == *"ai-ask"* ]]
   done
   run "$SCRIPT_PATH" --completions powershell
   [ "$status" -eq 1 ]
@@ -269,22 +269,22 @@ ZSH
 
 @test "--completions needs nothing else: a copy of the script alone, no jq" {
   mkdir "$TEST_TEMP_DIR/alone"
-  cp "$SCRIPT_PATH" "$TEST_TEMP_DIR/alone/claude-ask"
-  run env PATH="/usr/bin:/bin" "$TEST_TEMP_DIR/alone/claude-ask" --completions fish
+  cp "$SCRIPT_PATH" "$TEST_TEMP_DIR/alone/ai-ask"
+  run env PATH="/usr/bin:/bin" "$TEST_TEMP_DIR/alone/ai-ask" --completions fish
   [ "$status" -eq 0 ]
-  [[ "$output" == *"complete -c claude-ask"* ]]
+  [[ "$output" == *"complete -c ai-ask"* ]]
   mkdir "$TEST_TEMP_DIR/nojq"
   ln -s "$(command -v bash)" "$TEST_TEMP_DIR/nojq/bash"
   ln -s "$(command -v cat)" "$TEST_TEMP_DIR/nojq/cat"
   ln -s "$(command -v env)" "$TEST_TEMP_DIR/nojq/env"
-  run env PATH="$TEST_TEMP_DIR/nojq" "$TEST_TEMP_DIR/alone/claude-ask" --completions bash
+  run env PATH="$TEST_TEMP_DIR/nojq" "$TEST_TEMP_DIR/alone/ai-ask" --completions bash
   [ "$status" -eq 0 ]
-  [[ "$output" == *"complete -F _claude_ask claude-ask"* ]]
+  [[ "$output" == *"complete -F _ai_ask ai-ask"* ]]
 }
 
 @test "bash: eval of what it prints works, and completes the shell names" {
-  run bash -c 'eval "$("$1" --completions bash)"; complete -p claude-ask' bash "$SCRIPT_PATH"
-  [[ "$output" == *"-F _claude_ask claude-ask"* ]]
+  run bash -c 'eval "$("$1" --completions bash)"; complete -p ai-ask' bash "$SCRIPT_PATH"
+  [[ "$output" == *"-F _ai_ask ai-ask"* ]]
   comp --completions ""
   [ "${COMPREPLY[*]}" = "bash zsh fish" ]
   comp --completions = z
@@ -304,19 +304,19 @@ fish_complete() {
 
 @test "fish: options and their values complete" {
   command -v fish > /dev/null || skip "fish is not installed"
-  fish_complete "claude-ask --the"
+  fish_complete "ai-ask --the"
   [[ "$output" == --theme* ]]
-  fish_complete "claude-ask --theme "
+  fish_complete "ai-ask --theme "
   [[ "$output" == *minimal* && "$output" == *powerline* ]]
-  fish_complete "claude-ask --theme=b"
+  fish_complete "ai-ask --theme=b"
   [[ "$output" == *"--theme=bubbles"* ]]
-  fish_complete "claude-ask -e "
+  fish_complete "ai-ask -e "
   [[ "$output" == *xhigh$'\t'"Still more thinking than high"* ]]
-  fish_complete "claude-ask --split="
+  fish_complete "ai-ask --split="
   [[ "$output" == *"--split=auto"* ]]
-  fish_complete "claude-ask --help pow"
+  fish_complete "ai-ask --help pow"
   [[ "$output" == powerline* ]]
-  fish_complete "claude-ask --completions "
+  fish_complete "ai-ask --completions "
   [[ "$output" == *bash* && "$output" == *fish* ]]
 }
 
@@ -324,24 +324,24 @@ fish_complete() {
   command -v fish > /dev/null || skip "fish is not installed"
   session old-one 30
   session newest 1
-  fish_complete "claude-ask --session "
+  fish_complete "ai-ask --session "
   [ "${lines[0]%%$'\t'*}" = "newest" ]
   [ "${lines[1]%%$'\t'*}" = "old-one" ]
-  fish_complete "claude-ask --delete new"
+  fish_complete "ai-ask --delete new"
   [[ "$output" == newest* ]]
   : > "$TEST_TEMP_DIR/some-file"
   cd "$TEST_TEMP_DIR"
-  fish_complete "claude-ask some"
+  fish_complete "ai-ask some"
   [ -z "$output" ]
   # --debug-log does take files
-  fish_complete "claude-ask --debug-log=some"
+  fish_complete "ai-ask --debug-log=some"
   [[ "$output" == *"some-file"* ]]
 }
 
 @test "fish: no session directory gives no names and no errors" {
   command -v fish > /dev/null || skip "fish is not installed"
   export SESSION_DIR="$TEST_TEMP_DIR/missing"
-  fish_complete "claude-ask --session "
+  fish_complete "ai-ask --session "
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }

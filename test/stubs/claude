@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stand-in for the claude CLI in tests (CLAUDE_ASK_BIN points here).
+# Stand-in for the claude CLI in tests (AI_ASK_BIN points here).
 #   CLAUDE_STUB_FIXTURE    stream-json file to print on stdout
 #   CLAUDE_STUB_FIXTURES   files, one for each call (counted in CLAUDE_STUB_LOG)
 #   CLAUDE_STUB_DELAY      seconds to wait before each line (default: none)

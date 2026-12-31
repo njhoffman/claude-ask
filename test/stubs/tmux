@@ -37,7 +37,7 @@ case "$1" in
     shift
     # One command, for a shell, as tmux gets it
     command="$1"
-    question_re="_CLAUDE_ASK_QUESTION_TMP=([^']*)"
+    question_re="_AI_ASK_QUESTION_TMP=([^']*)"
     if [[ -n "${CLAUDE_STUB_TMUX_QUESTION:-}" && "$command" =~ $question_re ]]; then
       cp "${BASH_REMATCH[1]}" "$CLAUDE_STUB_TMUX_QUESTION"
     fi

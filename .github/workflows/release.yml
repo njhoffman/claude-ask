@@ -37,5 +37,5 @@ jobs:
             gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag \
-              --title "claude-ask ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
+              --title "ai-ask ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md"
           fi

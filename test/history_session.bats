@@ -5,7 +5,7 @@ load test_helper
 
 setup() {
   common_setup
-  source_claude_ask
+  source_ai_ask
 }
 
 # ---------------------------------------------------------------------------
@@ -20,7 +20,7 @@ setup() {
 }
 
 @test "a question of only digits is saved where --session NAME and its number both find it" {
-  source_claude_ask
+  source_ai_ask
   run "$SCRIPT_PATH" --no-pager "5" < /dev/null
   [ "$status" -eq 0 ]
   [ -f "$SESSION_DIR/q-5.json" ]

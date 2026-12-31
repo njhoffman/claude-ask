@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# claude-ask - Ask Claude or Groq a question in the terminal, with a status bar
+# ai-ask - Ask Claude or Groq a question in the terminal, with a status bar
 #
 # What --help, --manpage and --completions print comes from the lists under "Help,
 # man page and completions".
@@ -10,7 +10,7 @@ set -euo pipefail
 # coproc and EPOCHREALTIME are used from here on
 require_bash() {
   if (($1 < 5)); then
-    echo "claude-ask: needs bash 5 or newer, and this is bash $1 ($BASH)" >&2
+    echo "ai-ask: needs bash 5 or newer, and this is bash $1 ($BASH)" >&2
     exit 1
   fi
 }
@@ -19,15 +19,23 @@ require_bash "${BASH_VERSINFO[0]}"
 # Started by --split or --popup: this shell's environment, which tmux would
 # not pass on, from the private file launch_in_tmux wrote. Deleting it is also
 # how launch_in_tmux can tell the run started.
-if [[ -n "${_CLAUDE_ASK_ENV_FILE:-}" ]]; then
-  if [[ -O "$_CLAUDE_ASK_ENV_FILE" ]]; then
+if [[ -n "${_AI_ASK_ENV_FILE:-}" ]]; then
+  if [[ -O "$_AI_ASK_ENV_FILE" ]]; then
     # shellcheck disable=SC1090 # written by launch_in_tmux
     # Not a reason to give up if one variable cannot be set
-    source "$_CLAUDE_ASK_ENV_FILE" 2> /dev/null || true
-    rm -f "$_CLAUDE_ASK_ENV_FILE"
+    source "$_AI_ASK_ENV_FILE" 2> /dev/null || true
+    rm -f "$_AI_ASK_ENV_FILE"
   fi
-  unset _CLAUDE_ASK_ENV_FILE
+  unset _AI_ASK_ENV_FILE
 fi
+
+# Until 0.23.0 this was claude-ask: a CLAUDE_ASK_* variable still counts where its
+# AI_ASK_* one is not set
+for _var in "${!CLAUDE_ASK_@}"; do
+  _new="AI${_var#CLAUDE}"
+  if [[ -z "${!_new+set}" ]]; then export "$_new=${!_var}"; fi
+done
+unset _var _new
 
 # Numbers are formatted with "." whatever the user's locale (the cost comes
 # from jq with a "." and printf would reject it under a comma-decimal
@@ -64,7 +72,27 @@ GROQ_MODELS=("$GROQ_MODEL" "openai/gpt-oss-20b") # known before the first --refr
 # Config file: KEY=VALUE lines, read as text and never run. A switch, a resumed
 # session and an environment variable all win over it.
 # ---------------------------------------------------------------------------
-CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/claude-ask/config"
+CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/ai-ask/config"
+# move_old_dirs: what claude-ask saved, once, after the options are parsed. The
+# sessions and the history leave a link behind for a chat still open on them.
+move_old_dirs() {
+  local base new
+  for base in "${XDG_CONFIG_HOME:-$HOME/.config}" "${XDG_CACHE_HOME:-$HOME/.cache}" \
+    "${XDG_DATA_HOME:-$HOME/.local/share}" "${XDG_STATE_HOME:-$HOME/.local/state}"; do
+    new="$base/ai-ask"
+    if [[ ! -d "$base/claude-ask" || -L "$base/claude-ask" || -e "$new" ]]; then continue; fi
+    if ! mv "$base/claude-ask" "$new" 2> /dev/null; then
+      echo "ai-ask: could not move $base/claude-ask to $new" >&2
+      continue
+    fi
+    echo "ai-ask: moved $base/claude-ask to $new" >&2
+    case "$new" in
+      "${XDG_DATA_HOME:-$HOME/.local/share}"/* | "${XDG_STATE_HOME:-$HOME/.local/state}"/*)
+        ln -s "$new" "$base/claude-ask" 2> /dev/null || true
+        ;;
+    esac
+  done
+}
 
 # config_settings CALLBACK: every setting, as
 #   CALLBACK KEY DEFAULT PATTERN DESCRIPTION
@@ -74,7 +102,7 @@ config_settings() {
   local themes="${THEMES[*]}" providers="${PROVIDERS[*]}" on_off='true|false|yes|no'
   "$1" provider claude "${providers// /|}" "Who answers: ${providers// / or }"
   "$1" model_claude default '[^[:space:]]+' "Model for claude: an alias, a full name, or default for claude's own"
-  "$1" model_groq "$GROQ_MODEL" '[^[:space:]]+' "Model for groq: claude-ask -p groq --refresh lists them"
+  "$1" model_groq "$GROQ_MODEL" '[^[:space:]]+' "Model for groq: ai-ask -p groq --refresh lists them"
   "$1" effort_claude low 'default|low|medium|high|xhigh|max' "Effort for claude: low, medium, high, xhigh, max, or default for claude's own"
   "$1" effort_groq low 'default|none|minimal|low|medium|high|xhigh|max' "Effort for groq: gpt-oss takes low, medium and high; default sends none"
   "$1" theme minimal "${themes// /|}" "Status bar theme: ${themes// /, }"
@@ -88,7 +116,7 @@ config_settings() {
   "$1" usage_limit 20 '[1-9][0-9]{0,8}' "How many requests --usage lists"
   "$1" colors auto 'auto|truecolor|256|16|none' "Color depth: auto, truecolor, 256, 16 or none"
   "$1" clipboard auto '.+' "Command that copies stdin, run with bash -c; auto finds one"
-  "$1" session_dir default 'default|[/~].*' "Where sessions are saved; default is ~/.local/share/claude-ask/sessions"
+  "$1" session_dir default 'default|[/~].*' "Where sessions are saved; default is ~/.local/share/ai-ask/sessions"
   "$1" claude_args "" '.*' "Words for claude's command line, quoted as in a shell"
 }
 
@@ -102,6 +130,11 @@ config_default() {
 load_config() {
   local line key value n=0
   config_settings config_default
+  # Not moved yet by move_old_dirs
+  local dir="${CONFIG_FILE%/ai-ask/config}"
+  if [[ ! -e "$dir/ai-ask" && -f "$dir/claude-ask/config" ]]; then
+    local CONFIG_FILE="$dir/claude-ask/config"
+  fi
   [[ -f "$CONFIG_FILE" && -r "$CONFIG_FILE" ]] || return 0
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
@@ -139,12 +172,12 @@ create_config() {
   if [[ -e "$CONFIG_FILE" || -L "$CONFIG_FILE" ]]; then return 0; fi
   if {
     mkdir -p "${CONFIG_FILE%/*}" && {
-      echo "# claude-ask settings: KEY=VALUE, a comment on a line of its own."
+      echo "# ai-ask settings: KEY=VALUE, a comment on a line of its own."
       echo "# Switches, a resumed session and environment variables win over these."
       config_settings config_entry
     } > "$tmp" && ln "$tmp" "$CONFIG_FILE"
   } 2> /dev/null; then
-    echo "claude-ask: wrote the default settings to $CONFIG_FILE" >&2
+    echo "ai-ask: wrote the default settings to $CONFIG_FILE" >&2
   else
     debug_log "could not write $CONFIG_FILE"
   fi
@@ -160,13 +193,13 @@ THEME="${CONF[theme]}"
 # description, with tabs between (Groq's also has three prices). The completions
 # read it too. models_file OUT PROVIDER names a provider's.
 models_file() {
-  local _dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude-ask"
+  local _dir="${XDG_CACHE_HOME:-$HOME/.cache}/ai-ask"
   if [[ "$2" == claude ]]; then printf -v "$1" '%s' "$_dir/models.tsv"; else printf -v "$1" '%s' "$_dir/models-$2.tsv"; fi
 }
 REFRESH=0
 # nvcat renders Markdown with Neovim; it pages with less only when writing to
 # a terminal, so while streaming (output read back through a pipe) it prints
-PAGER_CMD="${CLAUDE_ASK_PAGER:-${CONF[pager]}}"
+PAGER_CMD="${AI_ASK_PAGER:-${CONF[pager]}}"
 PAGER_IS_DEFAULT=1
 USE_PAGER=1
 if [[ "$PAGER_CMD" == none ]]; then USE_PAGER=0; fi
@@ -175,9 +208,9 @@ if [[ "${CONF[stream]}" == false ]]; then STREAM_OUTPUT=0; fi
 SAVE_RAW=0
 if [[ "${CONF[save_raw]}" == true ]]; then SAVE_RAW=1; fi
 # 0: claude starts without hooks and MCP servers, which can take longer than the
-# answer. --full, or CLAUDE_ASK_FULL set to anything but 0, starts it with them.
+# answer. --full, or AI_ASK_FULL set to anything but 0, starts it with them.
 FULL=0
-if [[ "${CLAUDE_ASK_FULL:-${CONF[full]}}" != @(0|false) ]]; then FULL=1; fi
+if [[ "${AI_ASK_FULL:-${CONF[full]}}" != @(0|false) ]]; then FULL=1; fi
 DEMO_THEMES=0
 DEMO_OUTPUT=0
 SHOW_HISTORY=0
@@ -194,11 +227,11 @@ INTERACTIVE=0
 RESUME=0
 RESUME_ARG="" # --resume=ID|N: the session to continue (empty: the newest)
 DEBUG_LOG=""
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/claude-ask"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ai-ask"
 DEFAULT_DEBUG_LOG="$STATE_DIR/debug.log"
 CHAT_HISTORY_FILE="$STATE_DIR/history"
 MAX_DISPLAY_NAME=20
-DEFAULT_SESSION_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/claude-ask/sessions"
+DEFAULT_SESSION_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/ai-ask/sessions"
 OLD_SESSION_DIR="$HOME/.local/share/claude/cli-sessions" # before 0.10.0
 if [[ -z "${SESSION_DIR:-}" && "${CONF[session_dir]}" != default ]]; then
   SESSION_DIR="${CONF[session_dir]/#~\//$HOME/}"
@@ -209,8 +242,8 @@ SESSION_DIR="${SESSION_DIR:-$DEFAULT_SESSION_DIR}"
 # SESSION_DIR (hidden, so no session's NAME.jsonl can be it)
 USAGE_LOG="${DEFAULT_SESSION_DIR%/*}/usage.jsonl"
 if [[ -n "$SESSION_DIR_CHOSEN" ]]; then USAGE_LOG="$SESSION_DIR/.usage.jsonl"; fi
-CLAUDE_BIN="${CLAUDE_ASK_BIN:-claude}"
-PROVIDER="${CLAUDE_ASK_PROVIDER:-${CONF[provider]}}"
+CLAUDE_BIN="${AI_ASK_BIN:-claude}"
+PROVIDER="${AI_ASK_PROVIDER:-${CONF[provider]}}"
 PROVIDER_GIVEN=0 # 1 with -p
 # What the provider is asked with; empty means its own default.
 # claude's stream never says which effort it used: read_effort_used finds it.
@@ -218,7 +251,7 @@ EFFORT=""
 EFFORT_GIVEN=0 # 1 with -e, which wins over a resumed session's; the variable does not
 MODEL=""
 MODEL_GIVEN=0  # 1 with -m
-MODEL_FIXED=0  # 1 when it wins over a resumed session's: -m or CLAUDE_ASK_MODEL
+MODEL_FIXED=0  # 1 when it wins over a resumed session's: -m or AI_ASK_MODEL
 EFFORT_LEVELS="low, medium, high, xhigh, max"
 GROQ_EFFORT_LEVELS="none, minimal, low, medium, high, xhigh, max" # each model takes some
 
@@ -238,9 +271,9 @@ provider_defaults() {
   local model="${CONF[model_$PROVIDER]}" effort="${CONF[effort_$PROVIDER]}"
   MODEL_FIXED=$MODEL_GIVEN
   if [[ "$PROVIDER" == claude ]]; then
-    effort="${CLAUDE_ASK_EFFORT:-$effort}"
-    if [[ -n "${CLAUDE_ASK_MODEL:-}" ]]; then
-      model="$CLAUDE_ASK_MODEL"
+    effort="${AI_ASK_EFFORT:-$effort}"
+    if [[ -n "${AI_ASK_MODEL:-}" ]]; then
+      model="$AI_ASK_MODEL"
       MODEL_FIXED=1
     elif [[ "$model" == default ]]; then
       model=""
@@ -254,7 +287,7 @@ provider_defaults() {
   if [[ "$PROVIDER" == groq && "$MODEL" == default ]]; then MODEL="$model"; fi
 }
 # Terminal width for fitting the status bar (0: unknown, nothing is fitted);
-# read_term_cols sets it, CLAUDE_ASK_COLUMNS overrides it
+# read_term_cols sets it, AI_ASK_COLUMNS overrides it
 TERM_COLS=0
 YANK=""          # answer or code: copy each new answer, or its code blocks
 YANK_CODE_N=""   # with code: only this block
@@ -278,9 +311,9 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-CLAUDE_ASK_VERSION="0.22.0"
+AI_ASK_VERSION="0.23.0"
 print_version() {
-  printf 'claude-ask %s\n' "$CLAUDE_ASK_VERSION"
+  printf 'ai-ask %s\n' "$AI_ASK_VERSION"
 }
 
 # ---------------------------------------------------------------------------
@@ -322,7 +355,7 @@ help_switches() {
   "$1" - --prune req AGE age - "Delete sessions older than AGE, asking first (30d, 8w, 12h; a plain number is days)"
   "$1" - --force none - - - "Delete without asking; needed when there is no terminal"
   "$1" - --claude-arg req WORD - repeat "One more word for claude's command line; repeat for each"
-  "$1" - --debug-log opt FILE file - "Write debug messages to FILE (default: ~/.local/state/claude-ask/debug.log)"
+  "$1" - --debug-log opt FILE file - "Write debug messages to FILE (default: ~/.local/state/ai-ask/debug.log)"
   "$1" - --demo-themes none - - - "Show example status bars for all themes and exit"
   "$1" - --demo-output none - - - "Simulate streamed answers and exit"
   "$1" - --completions req SHELL shell all "Print a completion script and exit (bash, zsh, fish)"
@@ -369,13 +402,14 @@ help_topics() {
 HELP_KINDS=(provider effort model theme split age shell)
 
 help_usages=(
-  'claude-ask [switches]'
-  'claude-ask [switches] "QUESTION"'
-  'COMMAND | claude-ask [switches] ["QUESTION"]'
+  'ai-ask [switches]'
+  'ai-ask [switches] "QUESTION"'
+  'COMMAND | ai-ask [switches] ["QUESTION"]'
 )
 help_description=(
   "With no question it opens a chat: each answer is followed by a \"> \" prompt for the next question in the same conversation. /help lists the commands of the prompt and Tab completes them; Ctrl-C stops an answer, and exit or Ctrl-D ends the chat."
   "Piped input is the question, or goes after the one given. When stdout is not a terminal it gets only the answer."
+  "claude-ask and groq-ask are ai-ask with --provider=claude and --provider=groq."
   "Short switches can be bundled (-ir), and --switch=VALUE can be written --switch VALUE where the value is not optional."
 )
 # help_arguments, help_environment, help_files, help_examples CALLBACK: two columns
@@ -388,38 +422,38 @@ help_environment() {
   "$1" "VISUAL, EDITOR" "The editor for \\e, with any arguments (default: vi)"
   "$1" NO_COLOR "When set and not empty, no colors"
   "$1" CLICOLOR_FORCE "When 1, this help is colored in a pipe too"
-  "$1" CLAUDE_ASK_BIN "The claude command to run (default: claude)"
-  "$1" CLAUDE_ASK_ARGS "Words for claude's command line, quoted as in a shell"
+  "$1" AI_ASK_BIN "The claude command to run (default: claude)"
+  "$1" AI_ASK_ARGS "Words for claude's command line, quoted as in a shell"
   "$1" GROQ_API_KEY "The key for --provider=groq"
-  "$1" CLAUDE_ASK_PROVIDER "The default provider"
-  "$1" CLAUDE_ASK_EFFORT "The default effort level for claude"
-  "$1" CLAUDE_ASK_MODEL "The default model for claude"
-  "$1" CLAUDE_ASK_FULL "When set and not 0, --full is the default"
-  "$1" CLAUDE_ASK_PAGER "The default pager command (default: nvcat --pager less)"
-  "$1" CLAUDE_ASK_COLORS "Color depth (truecolor, 256, 16, none; default: from COLORTERM and TERM)"
-  "$1" CLAUDE_ASK_COLUMNS "The width the status bar is fitted to (default: the terminal's)"
-  "$1" CLAUDE_ASK_CLIPBOARD "Command that copies stdin, run with bash -c (default: wl-copy, xclip, xsel or pbcopy)"
-  "$1" CLAUDE_ASK_POPUP_SIZE "Size of --popup, WIDTH or WIDTHxHEIGHT (default: 80%)"
-  "$1" CLAUDE_ASK_POPUP_PAGER "Pager for the answer in --popup (default: less -R -+F)"
-  "$1" CLAUDE_ASK_RENDER_EVERY "Milliseconds between pager runs while streaming (default: twice the last run's time)"
-  "$1" CLAUDE_ASK_DEMO_DELAY "Seconds between demo frames (default: 0.08 themes, 0.03 output)"
-  "$1" CLAUDE_ASK_FORCE_INTERACTIVE "Chat even when stdin is not a terminal, for tests"
-  "$1" CLAUDE_ASK_FORCE_TTY "Draw as if stdout were a terminal, for tests"
+  "$1" AI_ASK_PROVIDER "The default provider"
+  "$1" AI_ASK_EFFORT "The default effort level for claude"
+  "$1" AI_ASK_MODEL "The default model for claude"
+  "$1" AI_ASK_FULL "When set and not 0, --full is the default"
+  "$1" AI_ASK_PAGER "The default pager command (default: nvcat --pager less)"
+  "$1" AI_ASK_COLORS "Color depth (truecolor, 256, 16, none; default: from COLORTERM and TERM)"
+  "$1" AI_ASK_COLUMNS "The width the status bar is fitted to (default: the terminal's)"
+  "$1" AI_ASK_CLIPBOARD "Command that copies stdin, run with bash -c (default: wl-copy, xclip, xsel or pbcopy)"
+  "$1" AI_ASK_POPUP_SIZE "Size of --popup, WIDTH or WIDTHxHEIGHT (default: 80%)"
+  "$1" AI_ASK_POPUP_PAGER "Pager for the answer in --popup (default: less -R -+F)"
+  "$1" AI_ASK_RENDER_EVERY "Milliseconds between pager runs while streaming (default: twice the last run's time)"
+  "$1" AI_ASK_DEMO_DELAY "Seconds between demo frames (default: 0.08 themes, 0.03 output)"
+  "$1" AI_ASK_FORCE_INTERACTIVE "Chat even when stdin is not a terminal, for tests"
+  "$1" AI_ASK_FORCE_TTY "Draw as if stdout were a terminal, for tests"
 }
 # shellcheck disable=SC2088 # shown as it is
 help_files() {
-  "$1" "~/.config/claude-ask/config" "Default settings, written by the first run that asks something"
-  "$1" "~/.local/share/claude-ask/sessions/" "Saved sessions, one JSON file each"
-  "$1" "~/.local/share/claude-ask/usage.jsonl" "What each request used, one JSON line each"
-  "$1" "~/.cache/claude-ask/models.tsv" "The models --refresh found (Groq's in models-groq.tsv)"
-  "$1" "~/.local/state/claude-ask/history" "Questions, for the prompt's up arrow"
+  "$1" "~/.config/ai-ask/config" "Default settings, written by the first run that asks something"
+  "$1" "~/.local/share/ai-ask/sessions/" "Saved sessions, one JSON file each"
+  "$1" "~/.local/share/ai-ask/usage.jsonl" "What each request used, one JSON line each"
+  "$1" "~/.cache/ai-ask/models.tsv" "The models --refresh found (Groq's in models-groq.tsv)"
+  "$1" "~/.local/state/ai-ask/history" "Questions, for the prompt's up arrow"
 }
 help_examples() {
-  "$1" 'claude-ask "Explain git rebase"' "Ask one question"
-  "$1" 'claude-ask -r "And with --onto?"' "Follow up in the newest session"
-  "$1" 'git diff | claude-ask -e high "Review this"' "Ask about piped input, with more thinking"
-  "$1" 'claude-ask -p groq "Explain git rebase"' "Ask an open model on Groq"
-  "$1" 'claude-ask -Y "A bash loop over lines of a file"' "Ask, and copy the code in the answer"
+  "$1" 'ai-ask "Explain git rebase"' "Ask one question"
+  "$1" 'ai-ask -r "And with --onto?"' "Follow up in the newest session"
+  "$1" 'git diff | ai-ask -e high "Review this"' "Ask about piped input, with more thinking"
+  "$1" 'ai-ask -p groq "Explain git rebase"' "Ask an open model on Groq"
+  "$1" 'ai-ask -Y "A bash loop over lines of a file"' "Ask, and copy the code in the answer"
 }
 
 # topic_forms KIND VALUE: the usage line (TOPIC_USAGE) and the examples
@@ -428,42 +462,42 @@ help_examples() {
 topic_forms() {
   case "$1" in
     provider)
-      TOPIC_USAGE="claude-ask --provider=$2 [\"QUESTION\"]"
-      TOPIC_EXAMPLES=("claude-ask -p $2 \"Explain git rebase\"" "Ask one question"
-        "claude-ask -p $2 -r" "Continue the newest session with this provider"
-        "claude-ask -p $2 --refresh" "List its models")
+      TOPIC_USAGE="ai-ask --provider=$2 [\"QUESTION\"]"
+      TOPIC_EXAMPLES=("ai-ask -p $2 \"Explain git rebase\"" "Ask one question"
+        "ai-ask -p $2 -r" "Continue the newest session with this provider"
+        "ai-ask -p $2 --refresh" "List its models")
       ;;
     effort)
-      TOPIC_USAGE="claude-ask --effort=$2 [\"QUESTION\"]"
-      TOPIC_EXAMPLES=("claude-ask -e $2 \"Review this design\"" "Ask one question at this level"
-        "claude-ask -r -e $2" "Continue the newest session at this level")
+      TOPIC_USAGE="ai-ask --effort=$2 [\"QUESTION\"]"
+      TOPIC_EXAMPLES=("ai-ask -e $2 \"Review this design\"" "Ask one question at this level"
+        "ai-ask -r -e $2" "Continue the newest session at this level")
       ;;
     model)
-      TOPIC_USAGE="claude-ask --model=$2 [\"QUESTION\"]"
-      TOPIC_EXAMPLES=("claude-ask -m $2 \"Explain git rebase\"" "Ask this model one question"
-        "claude-ask -r -m $2" "Continue the newest session with this model")
+      TOPIC_USAGE="ai-ask --model=$2 [\"QUESTION\"]"
+      TOPIC_EXAMPLES=("ai-ask -m $2 \"Explain git rebase\"" "Ask this model one question"
+        "ai-ask -r -m $2" "Continue the newest session with this model")
       ;;
     theme)
-      TOPIC_USAGE="claude-ask --theme=$2 [\"QUESTION\"]"
-      TOPIC_EXAMPLES=("claude-ask --theme=$2 \"Explain git rebase\"" "Ask with this status bar"
-        "claude-ask --demo-themes" "Compare the themes without asking anything")
+      TOPIC_USAGE="ai-ask --theme=$2 [\"QUESTION\"]"
+      TOPIC_EXAMPLES=("ai-ask --theme=$2 \"Explain git rebase\"" "Ask with this status bar"
+        "ai-ask --demo-themes" "Compare the themes without asking anything")
       ;;
     split)
-      TOPIC_USAGE="claude-ask --split=$2 [\"QUESTION\"]"
-      TOPIC_EXAMPLES=("claude-ask --split=$2 \"Explain git rebase\"" "Answer in the new pane"
-        "claude-ask --split=$2" "Chat in the new pane")
+      TOPIC_USAGE="ai-ask --split=$2 [\"QUESTION\"]"
+      TOPIC_EXAMPLES=("ai-ask --split=$2 \"Explain git rebase\"" "Answer in the new pane"
+        "ai-ask --split=$2" "Chat in the new pane")
       ;;
     age)
-      TOPIC_USAGE="claude-ask --prune=$2 [--force]"
-      TOPIC_EXAMPLES=("claude-ask --prune=$2" "List the sessions this old, and ask before deleting them"
-        "claude-ask --history" "See every session and its age first")
+      TOPIC_USAGE="ai-ask --prune=$2 [--force]"
+      TOPIC_EXAMPLES=("ai-ask --prune=$2" "List the sessions this old, and ask before deleting them"
+        "ai-ask --history" "See every session and its age first")
       ;;
     shell)
-      TOPIC_USAGE="claude-ask --completions=$2"
+      TOPIC_USAGE="ai-ask --completions=$2"
       case "$2" in
-        bash) TOPIC_EXAMPLES=('eval "$(claude-ask --completions bash)"' "Load it, in ~/.bashrc") ;;
-        zsh) TOPIC_EXAMPLES=('source <(claude-ask --completions zsh)' "Load it, in ~/.zshrc after compinit") ;;
-        fish) TOPIC_EXAMPLES=('claude-ask --completions fish | source' "Load it, in config.fish") ;;
+        bash) TOPIC_EXAMPLES=('eval "$(ai-ask --completions bash)"' "Load it, in ~/.bashrc") ;;
+        zsh) TOPIC_EXAMPLES=('source <(ai-ask --completions zsh)' "Load it, in ~/.zshrc after compinit") ;;
+        fish) TOPIC_EXAMPLES=('ai-ask --completions fish | source' "Load it, in config.fish") ;;
       esac
       ;;
   esac
@@ -485,7 +519,7 @@ help_setup() {
   fi
   if ((HELP_COLS > 100)); then HELP_COLS=100; fi
   H_HEAD="" H_NAME="" H_ARG="" H_DIM="" H_OFF=""
-  if [[ -n "${NO_COLOR:-}" || "${CLAUDE_ASK_COLORS:-}" == none ]]; then return 0; fi
+  if [[ -n "${NO_COLOR:-}" || "${AI_ASK_COLORS:-}" == none ]]; then return 0; fi
   if [[ "${CLICOLOR_FORCE:-}" == 1 || (-t 1 && "${TERM:-dumb}" != dumb) ]]; then
     H_HEAD=$'\e[1m' H_NAME=$'\e[36m' H_ARG=$'\e[4m' H_DIM=$'\e[2m' H_OFF=$'\e[0m'
   fi
@@ -575,7 +609,7 @@ usage() {
     usage_topic "$1"
     return
   fi
-  printf '%sclaude-ask%s - %s\n\n%sUsage:%s\n' "$H_NAME" "$H_OFF" "$HELP_SUMMARY" "$H_HEAD" "$H_OFF"
+  printf '%sai-ask%s - %s\n\n%sUsage:%s\n' "$H_NAME" "$H_OFF" "$HELP_SUMMARY" "$H_HEAD" "$H_OFF"
   printf '  %s\n' "${help_usages[@]}"
   printf '\n%sDescription:%s\n' "$H_HEAD" "$H_OFF"
   for i in "${!help_description[@]}"; do
@@ -610,20 +644,20 @@ usage_topic() {
     for i in "${!MODEL_VALUES[@]}"; do
       if [[ "${MODEL_VALUES[i]}" != "$1" || -z "${MODEL_TITLES[i]}" ]]; then continue; fi
       TOPIC=(model "$1" "${MODEL_TITLES[i]}${MODEL_TEXTS[i]:+: ${MODEL_TEXTS[i]}}"
-        "${TOPIC[3]:-One of the models claude listed at the last claude-ask --refresh. This name always means this one, where an alias like opus moves on to newer versions.}")
-      if [[ "$1" == default ]]; then TOPIC[3]="The model claude uses when none is asked for. Give it to go back to that when CLAUDE_ASK_MODEL or a resumed session has another."; fi
+        "${TOPIC[3]:-One of the models claude listed at the last ai-ask --refresh. This name always means this one, where an alias like opus moves on to newer versions.}")
+      if [[ "$1" == default ]]; then TOPIC[3]="The model claude uses when none is asked for. Give it to go back to that when AI_ASK_MODEL or a resumed session has another."; fi
     done
   fi
   if ((${#TOPIC[@]} == 0)); then
-    echo "Error: no help page for \"$1\"; claude-ask --help lists the values that have one" >&2
+    echo "Error: no help page for \"$1\"; ai-ask --help lists the values that have one" >&2
     return 1
   fi
   topic_forms "${TOPIC[0]}" "${TOPIC[1]}"
   if [[ "${TOPIC[0]}" == model && "${TOPIC[1]}" == */* ]]; then
-    TOPIC_USAGE="${TOPIC_USAGE/claude-ask/claude-ask --provider=groq}"
-    TOPIC_EXAMPLES=("${TOPIC_EXAMPLES[@]/#claude-ask /claude-ask -p groq }")
+    TOPIC_USAGE="${TOPIC_USAGE/ai-ask/ai-ask --provider=groq}"
+    TOPIC_EXAMPLES=("${TOPIC_EXAMPLES[@]/#ai-ask /ai-ask -p groq }")
   fi
-  printf '%sclaude-ask %s%s - %s\n\n' "$H_NAME" "${TOPIC[1]}" "$H_OFF" "${TOPIC[2]}"
+  printf '%sai-ask %s%s - %s\n\n' "$H_NAME" "${TOPIC[1]}" "$H_OFF" "${TOPIC[2]}"
   printf '%sUsage:%s\n  %s\n\n%sDescription:%s\n' "$H_HEAD" "$H_OFF" "$TOPIC_USAGE" "$H_HEAD" "$H_OFF"
   help_wrap "  " 2 2 "${TOPIC[3]}"
   printf '\n%sExamples:%s\n' "$H_HEAD" "$H_OFF"
@@ -657,8 +691,8 @@ man_switch() {
 print_manpage() {
   local text line
   roff text "$HELP_SUMMARY"
-  printf '.TH CLAUDE\\-ASK 1 "" "claude\\-ask %s" "User Commands"\n' "$CLAUDE_ASK_VERSION"
-  printf '.SH NAME\nclaude\\-ask \\- %s\n.SH SYNOPSIS\n.nf\n' "$text"
+  printf '.TH AI\\-ASK 1 "" "ai\\-ask %s" "User Commands"\n' "$AI_ASK_VERSION"
+  printf '.SH NAME\nai\\-ask \\- %s\n.SH SYNOPSIS\n.nf\n' "$text"
   for line in "${help_usages[@]}"; do
     roff text "$line"
     printf '%s\n' "$text"
@@ -756,12 +790,12 @@ print_models() {
   done
   if ((REFRESH)); then return 0; fi
   if ((title_width)); then
-    echo "claude-ask: as of the last --refresh, which updates this list" >&2
+    echo "ai-ask: as of the last --refresh, which updates this list" >&2
   else
     if [[ "$PROVIDER" == groq ]]; then
-      echo "claude-ask: only two of them; claude-ask -p groq --refresh gets all of Groq's models" >&2
+      echo "ai-ask: only two of them; ai-ask -p groq --refresh gets all of Groq's models" >&2
     else
-      echo "claude-ask: only the aliases; claude-ask --refresh gets all of claude's models" >&2
+      echo "ai-ask: only the aliases; ai-ask --refresh gets all of claude's models" >&2
     fi
   fi
 }
@@ -773,7 +807,7 @@ save_models() {
   tmp="$file.tmp.$$"
   if ! { mkdir -p "${file%/*}" && printf '%s\n' "$2" > "$tmp" && mv -f "$tmp" "$file"; } 2> /dev/null; then
     rm -f "$tmp" 2> /dev/null || true
-    echo "claude-ask: could not save the models in $file" >&2
+    echo "ai-ask: could not save the models in $file" >&2
     return 1
   fi
 }
@@ -785,15 +819,15 @@ groq_auth() { printf 'header = "Authorization: Bearer %s"\n' "$GROQ_API_KEY"; }
 # groq_ready: whether Groq can be asked; if not, says why
 groq_ready() {
   if ! command -v curl > /dev/null 2>&1; then
-    echo "claude-ask: --provider=groq needs curl" >&2
+    echo "ai-ask: --provider=groq needs curl" >&2
     return 1
   fi
   if [[ -z "${GROQ_API_KEY:-}" ]]; then
-    echo "claude-ask: --provider=groq needs an API key in GROQ_API_KEY (console.groq.com/keys)" >&2
+    echo "ai-ask: --provider=groq needs an API key in GROQ_API_KEY (console.groq.com/keys)" >&2
     return 1
   fi
   if [[ ! "$GROQ_API_KEY" =~ ^[A-Za-z0-9_.-]+$ ]]; then
-    echo "claude-ask: GROQ_API_KEY has a character no key has (a space or a quote?)" >&2
+    echo "ai-ask: GROQ_API_KEY has a character no key has (a space or a quote?)" >&2
     return 1
   fi
 }
@@ -818,7 +852,7 @@ refresh_groq_models() {
       | join("\t")' <<< "$reply" 2> /dev/null | sort) || true
   if [[ -z "$found" ]]; then
     reply=$(jq -r '.error.message // empty' <<< "$reply" 2> /dev/null) || reply=""
-    echo "claude-ask: Groq gave no list of models${reply:+ ($reply)}; the saved one is unchanged" >&2
+    echo "ai-ask: Groq gave no list of models${reply:+ ($reply)}; the saved one is unchanged" >&2
     return 1
   fi
   save_models groq "$found"
@@ -844,7 +878,7 @@ refresh_models() {
         | [.value, (.displayName | field | if . == "" then "-" else . end), (.description | field)]
         | join("\t")') || true
   if [[ -z "$found" ]]; then
-    echo "claude-ask: $CLAUDE_BIN gave no list of models; the saved one is unchanged" >&2
+    echo "ai-ask: $CLAUDE_BIN gave no list of models; the saved one is unchanged" >&2
     return 1
   fi
   save_models claude "$found" || return 1
@@ -864,13 +898,13 @@ bash_switch() {
   BASH_OPTIONS+=" $2"
   if [[ "$3" != none ]]; then BASH_OPTIONS+=" $2="; fi
   if [[ "$5" == - ]]; then return 0; fi
-  BASH_AFTER_EQUALS+="      $2) _claude_ask_values $5 \"\$cur\" ;;"$'\n'
+  BASH_AFTER_EQUALS+="      $2) _ai_ask_values $5 \"\$cur\" ;;"$'\n'
   local names="$2"
   if [[ "$1" != - ]]; then names="$1 | $2"; fi
   if [[ "$3" == req ]]; then
-    BASH_AFTER_WORD+="    $names)"$'\n'"      _claude_ask_values $5 \"\$cur\""$'\n'"      return 0"$'\n'"      ;;"$'\n'
+    BASH_AFTER_WORD+="    $names)"$'\n'"      _ai_ask_values $5 \"\$cur\""$'\n'"      return 0"$'\n'"      ;;"$'\n'
   elif [[ "$3" == word ]]; then
-    BASH_AFTER_WORD+="    $names)"$'\n'"      if [[ \"\$cur\" != -* ]]; then"$'\n'"        _claude_ask_values $5 \"\$cur\""$'\n'"        return 0"$'\n'"      fi"$'\n'"      ;;"$'\n'
+    BASH_AFTER_WORD+="    $names)"$'\n'"      if [[ \"\$cur\" != -* ]]; then"$'\n'"        _ai_ask_values $5 \"\$cur\""$'\n'"        return 0"$'\n'"      fi"$'\n'"      ;;"$'\n'
   fi
 }
 # shellcheck disable=SC2016 # code for the completion script
@@ -879,24 +913,24 @@ print_bash_completion() {
   local -a VALUES_OF VALUES_TEXT all=()
   local VALUES_KIND
   help_switches bash_switch
-  cat << 'CLAUDE_ASK_COMPLETION'
-# bash completion for claude-ask: eval "$(claude-ask --completions bash)", or
-# save it as ${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/claude-ask
+  cat << 'AI_ASK_COMPLETION'
+# bash completion for ai-ask: eval "$(ai-ask --completions bash)", or
+# save it as ${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/ai-ask
 
-CLAUDE_ASK_COMPLETION
-  printf '_claude_ask_options="%s"\n' "${BASH_OPTIONS# }"
-  cat << 'CLAUDE_ASK_COMPLETION'
+AI_ASK_COMPLETION
+  printf '_ai_ask_options="%s"\n' "${BASH_OPTIONS# }"
+  cat << 'AI_ASK_COMPLETION'
 
 # A setting of the config file
-_claude_ask_setting() {
+_ai_ask_setting() {
   sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p" \
-    "${XDG_CONFIG_HOME:-$HOME/.config}/claude-ask/config" 2> /dev/null | tail -n 1 | tr -d "\"'"
+    "${XDG_CONFIG_HOME:-$HOME/.config}/ai-ask/config" 2> /dev/null | tail -n 1 | tr -d "\"'"
 }
 
 # Saved session names
-_claude_ask_sessions() {
-  local dir="${SESSION_DIR:-$(_claude_ask_setting session_dir)}" f name
-  if [[ -z "$dir" || "$dir" == default ]]; then dir="${XDG_DATA_HOME:-$HOME/.local/share}/claude-ask/sessions"; fi
+_ai_ask_sessions() {
+  local dir="${SESSION_DIR:-$(_ai_ask_setting session_dir)}" f name
+  if [[ -z "$dir" || "$dir" == default ]]; then dir="${XDG_DATA_HOME:-$HOME/.local/share}/ai-ask/sessions"; fi
   dir="${dir/#~\//$HOME/}"
   for f in "$dir"/*.json; do
     [[ -e "$f" ]] || continue
@@ -906,8 +940,12 @@ _claude_ask_sessions() {
 }
 
 # Who answers: --provider on the line, else the default
-_claude_ask_provider() {
-  local i name="${CLAUDE_ASK_PROVIDER:-$(_claude_ask_setting provider)}"
+_ai_ask_provider() {
+  local i name="${AI_ASK_PROVIDER:-$(_ai_ask_setting provider)}"
+  case "${COMP_WORDS[0]##*/}" in
+    claude-ask) name=claude ;;
+    groq-ask) name=groq ;;
+  esac
   for ((i = 1; i < COMP_CWORD; i++)); do
     case "${COMP_WORDS[i]}" in
       -p | --provider)
@@ -920,19 +958,19 @@ _claude_ask_provider() {
   printf '%s' "$name"
 }
 
-# The models claude-ask --refresh found, else the ones given
-_claude_ask_models() {
-  local file="${XDG_CACHE_HOME:-$HOME/.cache}/claude-ask/models.tsv"
-  if [[ "$(_claude_ask_provider)" == groq ]]; then
+# The models ai-ask --refresh found, else the ones given
+_ai_ask_models() {
+  local file="${XDG_CACHE_HOME:-$HOME/.cache}/ai-ask/models.tsv"
+  if [[ "$(_ai_ask_provider)" == groq ]]; then
     file="${file%.tsv}-groq.tsv"
     set -- @GROQ_MODELS@
   fi
   if [[ -s "$file" ]]; then cut -f1 "$file"; else printf '%s\n' "$@"; fi
 }
 
-# _claude_ask_reply WORD CANDIDATE...: COMPREPLY from the candidates that
+# _ai_ask_reply WORD CANDIDATE...: COMPREPLY from the candidates that
 # start with WORD
-_claude_ask_reply() {
+_ai_ask_reply() {
   local word="$1" c
   shift
   COMPREPLY=()
@@ -941,35 +979,35 @@ _claude_ask_reply() {
   done
 }
 
-# _claude_ask_values KIND WORD: complete WORD as a value of that kind
-_claude_ask_values() {
+# _ai_ask_values KIND WORD: complete WORD as a value of that kind
+_ai_ask_values() {
   local -a names
   case "$1" in
     sessions)
-      mapfile -t names < <(_claude_ask_sessions)
-      _claude_ask_reply "$2" "${names[@]}"
+      mapfile -t names < <(_ai_ask_sessions)
+      _ai_ask_reply "$2" "${names[@]}"
       ;;
     command) mapfile -t COMPREPLY < <(compgen -c -- "$2") ;;
     file) mapfile -t COMPREPLY < <(compgen -f -- "$2") ;;
-CLAUDE_ASK_COMPLETION
+AI_ASK_COMPLETION
   for kind in "${HELP_KINDS[@]}"; do
     values_of "$kind"
     if [[ "$kind" == model ]]; then
-      printf '    model)\n      mapfile -t names < <(_claude_ask_models %s)\n' "${VALUES_OF[*]}"
-      printf '      _claude_ask_reply "$2" "${names[@]}"\n      ;;\n'
+      printf '    model)\n      mapfile -t names < <(_ai_ask_models %s)\n' "${VALUES_OF[*]}"
+      printf '      _ai_ask_reply "$2" "${names[@]}"\n      ;;\n'
       models="${VALUES_OF[*]}"
       continue
     fi
     all+=("${VALUES_OF[@]}")
-    printf '    %s) _claude_ask_reply "$2" %s ;;\n' "$kind" "${VALUES_OF[*]}"
+    printf '    %s) _ai_ask_reply "$2" %s ;;\n' "$kind" "${VALUES_OF[*]}"
   done
-  printf '    topics)\n      mapfile -t names < <(_claude_ask_models %s)\n' "$models"
-  printf '      _claude_ask_reply "$2" %s "${names[@]}"\n      ;;\n' "${all[*]}"
-  cat << 'CLAUDE_ASK_COMPLETION'
+  printf '    topics)\n      mapfile -t names < <(_ai_ask_models %s)\n' "$models"
+  printf '      _ai_ask_reply "$2" %s "${names[@]}"\n      ;;\n' "${all[*]}"
+  cat << 'AI_ASK_COMPLETION'
   esac
 }
 
-_claude_ask() {
+_ai_ask() {
   local cur="${COMP_WORDS[COMP_CWORD]}" prev="" opt=""
   if ((COMP_CWORD > 0)); then prev="${COMP_WORDS[COMP_CWORD - 1]}"; fi
 
@@ -986,23 +1024,23 @@ _claude_ask() {
   fi
   if [[ -n "$opt" ]]; then
     case "$opt" in
-CLAUDE_ASK_COMPLETION
+AI_ASK_COMPLETION
   printf '%s' "$BASH_AFTER_EQUALS"
-  cat << 'CLAUDE_ASK_COMPLETION'
+  cat << 'AI_ASK_COMPLETION'
       *) COMPREPLY=() ;;
     esac
     return 0
   fi
 
   case "$prev" in
-CLAUDE_ASK_COMPLETION
+AI_ASK_COMPLETION
   printf '%s' "$BASH_AFTER_WORD"
-  cat << 'CLAUDE_ASK_COMPLETION'
+  cat << 'AI_ASK_COMPLETION'
   esac
 
   if [[ "$cur" == -* ]]; then
     # shellcheck disable=SC2086 # the option list is split into words
-    _claude_ask_reply "$cur" $_claude_ask_options
+    _ai_ask_reply "$cur" $_ai_ask_options
     # An option ending in = takes its value with no space after it
     if [[ ${#COMPREPLY[@]} -eq 1 && "${COMPREPLY[0]}" == *= ]]; then
       compopt -o nospace 2> /dev/null || true
@@ -1014,8 +1052,8 @@ CLAUDE_ASK_COMPLETION
   return 0
 }
 
-complete -F _claude_ask claude-ask
-CLAUDE_ASK_COMPLETION
+complete -F _ai_ask ai-ask claude-ask groq-ask
+AI_ASK_COMPLETION
 }
 
 # One _arguments spec for each form of a switch; zsh lists forms with the same
@@ -1031,7 +1069,7 @@ zsh_switch() {
     -) ;;
     command) action="_command_names -e" ;;
     file) action=_files ;;
-    *) action="_claude-ask_$5" ;;
+    *) action="_ai-ask_$5" ;;
   esac
   case "$6" in
     all) excl="(- *)" ;;
@@ -1063,20 +1101,24 @@ zsh_switch() {
 print_zsh_completion() {
   local kind i q="'\\''" VALUES_KIND
   local -a VALUES_OF VALUES_TEXT
-  cat << 'CLAUDE_ASK_COMPLETION'
-#compdef claude-ask
-# zsh completion for claude-ask: source <(claude-ask --completions zsh), or save
-# it as _claude-ask in a directory on fpath
+  cat << 'AI_ASK_COMPLETION'
+#compdef ai-ask claude-ask groq-ask
+# zsh completion for ai-ask: source <(ai-ask --completions zsh), or save
+# it as _ai-ask in a directory on fpath
 
 # A setting of the config file
-_claude-ask_setting() {
+_ai-ask_setting() {
   sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*\$/\1/p" \
-    ${XDG_CONFIG_HOME:-$HOME/.config}/claude-ask/config 2>/dev/null | tail -n 1 | tr -d "\"'"
+    ${XDG_CONFIG_HOME:-$HOME/.config}/ai-ask/config 2>/dev/null | tail -n 1 | tr -d "\"'"
 }
 
 # Who answers: --provider on the line, else the default
-_claude-ask_who() {
-  local name=${CLAUDE_ASK_PROVIDER:-$(_claude-ask_setting provider)} i
+_ai-ask_who() {
+  local name=${AI_ASK_PROVIDER:-$(_ai-ask_setting provider)} i
+  case ${words[1]:t} in
+    claude-ask) name=claude ;;
+    groq-ask) name=groq ;;
+  esac
   for ((i = 2; i < CURRENT; i++)); do
     case $words[i] in
       -p|--provider) name=$words[i+1] ;;
@@ -1087,9 +1129,9 @@ _claude-ask_who() {
 }
 
 # Saved session names, newest first, as --history numbers them
-_claude-ask_sessions() {
-  local dir=${SESSION_DIR:-$(_claude-ask_setting session_dir)}
-  if [[ -z $dir || $dir == default ]]; then dir=${XDG_DATA_HOME:-$HOME/.local/share}/claude-ask/sessions; fi
+_ai-ask_sessions() {
+  local dir=${SESSION_DIR:-$(_ai-ask_setting session_dir)}
+  if [[ -z $dir || $dir == default ]]; then dir=${XDG_DATA_HOME:-$HOME/.local/share}/ai-ask/sessions; fi
   dir=${dir/#\~\//$HOME/}
   local -a files names
   files=( $dir/*.json(N.om) )
@@ -1097,20 +1139,20 @@ _claude-ask_sessions() {
   _describe -V -t sessions 'saved session' names
 }
 
-CLAUDE_ASK_COMPLETION
+AI_ASK_COMPLETION
   for kind in "${HELP_KINDS[@]}"; do
     values_of "$kind"
-    printf '_claude-ask_%s() {\n  local -a values=(\n' "$kind"
+    printf '_ai-ask_%s() {\n  local -a values=(\n' "$kind"
     for i in "${!VALUES_OF[@]}"; do
       printf "    '%s:%s'\n" "${VALUES_OF[i]}" "${VALUES_TEXT[i]//\'/$q}"
     done
     printf '  )\n'
     if [[ "$kind" == model ]]; then
-      cat << 'CLAUDE_ASK_COMPLETION'
-  # What claude-ask --refresh found, when it has been run
-  local file=${XDG_CACHE_HOME:-$HOME/.cache}/claude-ask/models.tsv line
+      cat << 'AI_ASK_COMPLETION'
+  # What ai-ask --refresh found, when it has been run
+  local file=${XDG_CACHE_HOME:-$HOME/.cache}/ai-ask/models.tsv line
   local -a parts
-  if [[ $(_claude-ask_who) == groq ]]; then
+  if [[ $(_ai-ask_who) == groq ]]; then
     file=${file%.tsv}-groq.tsv
     values=( @GROQ_MODELS@ )
   fi
@@ -1121,41 +1163,41 @@ CLAUDE_ASK_COMPLETION
       values+=( "${parts[1]//:/\\:}:${parts[2]}${parts[3]:+: $parts[3]}" )
     done
   fi
-CLAUDE_ASK_COMPLETION
+AI_ASK_COMPLETION
     fi
     printf "  _describe -V -t %s '%s' values\n}\n\n" "$kind" "$kind"
   done
   # The pages --help has: all of them, each kind in its own group
-  printf '_claude-ask_topics() {\n  local ret=1\n'
-  printf '  _claude-ask_%s && ret=0\n' "${HELP_KINDS[@]}"
-  printf '  return ret\n}\n\n_claude-ask() {\n  _arguments -s -S'
+  printf '_ai-ask_topics() {\n  local ret=1\n'
+  printf '  _ai-ask_%s && ret=0\n' "${HELP_KINDS[@]}"
+  printf '  return ret\n}\n\n_ai-ask() {\n  _arguments -s -S'
   help_switches zsh_switch
-  cat << 'CLAUDE_ASK_COMPLETION'
+  cat << 'AI_ASK_COMPLETION'
  \
     '*::question: '
 }
 
 # Autoloaded from fpath this file is the completion function's body; sourced, it
 # has to register the function
-if [[ "${funcstack[1]:-}" == _claude-ask ]]; then
-  _claude-ask "$@"
+if [[ "${funcstack[1]:-}" == _ai-ask ]]; then
+  _ai-ask "$@"
 else
-  compdef _claude-ask claude-ask
+  compdef _ai-ask ai-ask claude-ask groq-ask
 fi
-CLAUDE_ASK_COMPLETION
+AI_ASK_COMPLETION
 }
 
 fish_switch() {
-  local text line="complete -c claude-ask" flags="" values=""
+  local text line="complete -c ai-ask" flags="" values=""
   short_text text "$7"
   text="${text//\'/\\\'}"
   case "$5" in
     -) if [[ "$3" == req ]]; then flags=" -x"; fi ;;
     file) flags=" -r -F" ;;
     command) flags=" -x -a '(__fish_complete_command)'" ;;
-    sessions) flags=" -x -k -a '(__claude_ask_sessions)'" ;;
+    sessions) flags=" -x -k -a '(__ai_ask_sessions)'" ;;
     *)
-      values=" -k -a '(__claude_ask_$5)'"
+      values=" -k -a '(__ai_ask_$5)'"
       if [[ "$3" != opt ]]; then flags=" -x$values"; else flags=" -f$values"; fi
       ;;
   esac
@@ -1170,23 +1212,29 @@ fish_switch() {
 print_fish_completion() {
   local kind i VALUES_KIND
   local -a VALUES_OF VALUES_TEXT
-  cat << 'CLAUDE_ASK_COMPLETION'
-# fish completion for claude-ask: claude-ask --completions fish | source, or save
-# it as ${XDG_CONFIG_HOME:-~/.config}/fish/completions/claude-ask.fish
+  cat << 'AI_ASK_COMPLETION'
+# fish completion for ai-ask: ai-ask --completions fish | source, or save
+# it as ${XDG_CONFIG_HOME:-~/.config}/fish/completions/ai-ask.fish
 
 # A setting of the config file
-function __claude_ask_setting
+function __ai_ask_setting
     set -l file $XDG_CONFIG_HOME
     test -n "$file"; or set file $HOME/.config
-    set file $file/claude-ask/config
+    set file $file/ai-ask/config
     test -r "$file"; or return 0
     string match -r -g "^\s*$argv[1]\s*=\s*(.*\S)" <$file | tail -n 1 | string trim -c "\"'"
 end
 
 # Who answers: --provider on the line, else the default
-function __claude_ask_who
-    set -l name $CLAUDE_ASK_PROVIDER
-    test -n "$name"; or set name (__claude_ask_setting provider)
+function __ai_ask_who
+    set -l name $AI_ASK_PROVIDER
+    test -n "$name"; or set name (__ai_ask_setting provider)
+    switch (path basename -- (commandline -opc)[1])
+        case claude-ask
+            set name claude
+        case groq-ask
+            set name groq
+    end
     set -l previous ""
     for word in (commandline -opc)
         if contains -- "$previous" -p --provider
@@ -1200,31 +1248,31 @@ function __claude_ask_who
 end
 
 # Saved session names, newest first, as --history numbers them
-function __claude_ask_sessions
+function __ai_ask_sessions
     set -l dir $SESSION_DIR
-    test -n "$dir"; or set dir (__claude_ask_setting session_dir | string replace -r '^~/' "$HOME/")
+    test -n "$dir"; or set dir (__ai_ask_setting session_dir | string replace -r '^~/' "$HOME/")
     if test -z "$dir" -o "$dir" = default
         set -l data $XDG_DATA_HOME
         test -n "$data"; or set data $HOME/.local/share
-        set dir $data/claude-ask/sessions
+        set dir $data/ai-ask/sessions
     end
     command ls -t -- $dir 2>/dev/null | string match '*.json' | string replace -r '\.json$' ''
 end
 
-CLAUDE_ASK_COMPLETION
+AI_ASK_COMPLETION
   for kind in "${HELP_KINDS[@]}"; do
     values_of "$kind"
-    printf 'function __claude_ask_%s\n' "$kind"
+    printf 'function __ai_ask_%s\n' "$kind"
     if [[ "$kind" == model ]]; then
-      cat << 'CLAUDE_ASK_COMPLETION'
-    # What claude-ask --refresh found, when it has been run
+      cat << 'AI_ASK_COMPLETION'
+    # What ai-ask --refresh found, when it has been run
     set -l file $XDG_CACHE_HOME
     test -n "$file"; or set file $HOME/.cache
-    set -l who (__claude_ask_who)
+    set -l who (__ai_ask_who)
     if test "$who" = groq
-        set file $file/claude-ask/models-groq.tsv
+        set file $file/ai-ask/models-groq.tsv
     else
-        set file $file/claude-ask/models.tsv
+        set file $file/ai-ask/models.tsv
     end
     if test -s "$file"
         while read -l -d \t value title text rest
@@ -1236,16 +1284,16 @@ CLAUDE_ASK_COMPLETION
         printf '%s\n' @GROQ_MODELS@
         return
     end
-CLAUDE_ASK_COMPLETION
+AI_ASK_COMPLETION
     fi
     for i in "${!VALUES_OF[@]}"; do
       printf "    printf '%%s\\\\t%%s\\\\n' '%s' '%s'\n" "${VALUES_OF[i]}" "${VALUES_TEXT[i]//\'/\\\'}"
     done
     printf 'end\n\n'
   done
-  printf 'function __claude_ask_topics\n'
-  printf '    __claude_ask_%s\n' "${HELP_KINDS[@]}"
-  printf 'end\n\n# The rest of the line is the question, not file names\ncomplete -c claude-ask -f\n\n'
+  printf 'function __ai_ask_topics\n'
+  printf '    __ai_ask_%s\n' "${HELP_KINDS[@]}"
+  printf 'end\n\n# The rest of the line is the question, not file names\ncomplete -c ai-ask -f\ncomplete -c claude-ask -w ai-ask\ncomplete -c groq-ask -w ai-ask\n\n'
   help_switches fish_switch
 }
 
@@ -1267,6 +1315,13 @@ print_completions() {
 is_theme() {
   [[ " ${THEMES[*]} " == *" $1 "* && "$1" != *" "* ]]
 }
+
+# claude-ask and groq-ask are links to this script: ai-ask with their provider.
+# A --provider given after it wins.
+case "${0##*/}" in
+  claude-ask) set -- --provider claude "$@" ;;
+  groq-ask) set -- --provider groq "$@" ;;
+esac
 
 POSITIONAL=()
 while [[ $# -gt 0 ]]; do
@@ -1541,17 +1596,17 @@ if [[ -n "$DEBUG_LOG" ]]; then
   mkdir -p "$(dirname "$DEBUG_LOG")"
 fi
 
-if ((${#CONFIG_WARNINGS[@]})); then printf 'claude-ask: %s\n' "${CONFIG_WARNINGS[@]}" >&2; fi
+if ((${#CONFIG_WARNINGS[@]})); then printf 'ai-ask: %s\n' "${CONFIG_WARNINGS[@]}" >&2; fi
 if ((${#CONFIG_ERRORS[@]})); then
   printf 'Error: %s\n' "${CONFIG_ERRORS[@]}" >&2
   exit 1
 fi
 if [[ " ${PROVIDERS[*]} " != *" $PROVIDER "* ]]; then
-  echo "Error: CLAUDE_ASK_PROVIDER must be one of: ${PROVIDERS[*]}" >&2
+  echo "Error: AI_ASK_PROVIDER must be one of: ${PROVIDERS[*]}" >&2
   exit 1
 fi
 
-# Checked after parsing so a bad CLAUDE_ASK_EFFORT is caught too. With -r the
+# Checked after parsing so a bad AI_ASK_EFFORT is caught too. With -r the
 # session can have another provider, so resume_session checks it.
 if [[ "$EFFORT" == default ]]; then EFFORT=""; fi
 provider_defaults
@@ -1564,13 +1619,13 @@ check_effort() {
 }
 if ((!RESUME)); then check_effort || exit 1; fi
 
-# The words for claude's command line: CLAUDE_ASK_ARGS, split with its shell
+# The words for claude's command line: AI_ASK_ARGS, split with its shell
 # quoting (xargs, so nothing in it runs), or else the claude_args setting, then each
 # --claude-arg. What
-# claude-ask itself sets or reads the output of cannot be given here.
+# ai-ask itself sets or reads the output of cannot be given here.
 CLAUDE_ARGS=()
 CLAUDE_ARGS_FIXED=1 # they win over a resumed session's; the config file's do not
-_words="${CLAUDE_ASK_ARGS:-}" _from=CLAUDE_ASK_ARGS
+_words="${AI_ASK_ARGS:-}" _from=AI_ASK_ARGS
 if [[ ! "$_words" =~ [^[:space:]] ]]; then
   _words="${CONF[claude_args]}" _from=claude_args
   if ((${#CLAUDE_CLI_ARGS[@]} == 0)); then CLAUDE_ARGS_FIXED=0; fi
@@ -1587,16 +1642,18 @@ CLAUDE_ARGS+=("${CLAUDE_CLI_ARGS[@]}")
 for _word in "${CLAUDE_ARGS[@]}"; do
   case "${_word%%=*}" in
     -p | --print | -r | --resume | -c | --continue | --output-format | --input-format | --verbose | --include-partial-messages)
-      echo "Error: claude-ask sets $_word itself; it cannot be passed on" >&2
+      echo "Error: ai-ask sets $_word itself; it cannot be passed on" >&2
       exit 1
       ;;
     --effort | --model)
-      echo "Error: use claude-ask's own ${_word%%=*} instead of passing it on" >&2
+      echo "Error: use ai-ask's own ${_word%%=*} instead of passing it on" >&2
       exit 1
       ;;
   esac
 done
 unset _word
+
+move_old_dirs
 
 # Sessions from before 0.10.0 move once to the new default place. A failed move
 # stays usable: the old place is used, and it is tried again next time.
@@ -1605,7 +1662,7 @@ if [[ -z "$SESSION_DIR_CHOSEN" && -d "$OLD_SESSION_DIR" && ! -e "$SESSION_DIR" ]
     umask 077
     mkdir -p "${SESSION_DIR%/*}"
   ) && mv "$OLD_SESSION_DIR" "$SESSION_DIR" 2> /dev/null; then
-    echo "claude-ask: moved saved sessions to $SESSION_DIR" >&2
+    echo "ai-ask: moved saved sessions to $SESSION_DIR" >&2
   else
     SESSION_DIR="$OLD_SESSION_DIR"
     SESSION_DIR_CHOSEN=1
@@ -1619,7 +1676,7 @@ require_cmds() {
     command -v "$cmd" > /dev/null 2>&1 || missing+=("$cmd")
   done
   if [[ ${#missing[@]} -gt 0 ]]; then
-    echo "claude-ask: required command not found: ${missing[*]}" >&2
+    echo "ai-ask: required command not found: ${missing[*]}" >&2
     exit 127
   fi
 }
@@ -1646,14 +1703,14 @@ debug_log "args parsed: EFFORT=${EFFORT:-default} MODEL=${MODEL:-default} THEME=
 
 question="${POSITIONAL[*]:-}"
 
-# --split and --popup hand the question to the new claude-ask in a private
+# --split and --popup hand the question to the new ai-ask in a private
 # temp file (a long piped question could be too big for a tmux command)
-if [[ -n "${_CLAUDE_ASK_QUESTION_TMP:-}" ]]; then
-  if [[ -z "$question" && -f "$_CLAUDE_ASK_QUESTION_TMP" ]]; then
-    question=$(< "$_CLAUDE_ASK_QUESTION_TMP")
+if [[ -n "${_AI_ASK_QUESTION_TMP:-}" ]]; then
+  if [[ -z "$question" && -f "$_AI_ASK_QUESTION_TMP" ]]; then
+    question=$(< "$_AI_ASK_QUESTION_TMP")
   fi
-  rm -f "$_CLAUDE_ASK_QUESTION_TMP"
-  unset _CLAUDE_ASK_QUESTION_TMP
+  rm -f "$_AI_ASK_QUESTION_TMP"
+  unset _AI_ASK_QUESTION_TMP
 fi
 
 # Read all of stdin into PIPED_INPUT, saying so if it takes a while: a stdin
@@ -1663,21 +1720,21 @@ read_piped_input() {
   local note
   (
     sleep 2 > /dev/null 2>&1
-    echo "claude-ask: waiting for piped input (< /dev/null skips it)" >&2
+    echo "ai-ask: waiting for piped input (< /dev/null skips it)" >&2
   ) &
   note=$!
   # Through a private file, so a NUL can be found: bash drops it from $(...)
   # with a warning, and a NUL means a binary or UTF-16 file was piped
   local tmp nul dir="${XDG_RUNTIME_DIR:-}"
   if [[ ! -d "$dir" || ! -w "$dir" ]]; then dir="${TMPDIR:-/tmp}"; fi
-  tmp=$(umask 077 && mktemp "$dir/claude-ask-input.XXXXXX")
+  tmp=$(umask 077 && mktemp "$dir/ai-ask-input.XXXXXX")
   cat > "$tmp"
   kill "$note" 2> /dev/null || true
   wait "$note" 2> /dev/null || true
   nul=$(tr -cd '\000' < "$tmp" | wc -c)
   if ((nul > 0)); then
     rm -f "$tmp"
-    echo "claude-ask: the piped input is not text: it has NUL bytes (a binary or UTF-16 file?); nothing was asked" >&2
+    echo "ai-ask: the piped input is not text: it has NUL bytes (a binary or UTF-16 file?); nothing was asked" >&2
     exit 1
   fi
   PIPED_INPUT=$(< "$tmp")
@@ -1691,7 +1748,7 @@ read_piped_input() {
 # goes on to chat on the terminal, which it refuses to do when there is none
 # rather than take lines of a pipe for questions.
 if [[ "$DEMO_THEMES" -eq 0 && "$DEMO_OUTPUT" -eq 0 && "$SHOW_HISTORY" -eq 0 && "$SHOW_USAGE" -eq 0 && -z "$VIEW_SESSION" && -z "$DELETE_SESSION" && -z "$PRUNE_AGE" ]]; then
-  if [[ -t 0 || -n "${CLAUDE_ASK_FORCE_INTERACTIVE:-}" ]]; then
+  if [[ -t 0 || -n "${AI_ASK_FORCE_INTERACTIVE:-}" ]]; then
     if [[ -z "$question" ]]; then
       if [[ -n "$YANK" && "$INTERACTIVE" -eq 0 && "$RESUME" -eq 0 ]]; then
         YANK_PREVIOUS=1
@@ -1771,12 +1828,12 @@ SEP_BUBBLE_LEFT=$'\ue0b6'  #
 SEP_BUBBLE_RIGHT=$'\ue0b4' #
 SEP_POWERLINE=$'\ue0b0'    #
 
-# How many colors the terminal shows: CLAUDE_ASK_COLORS, else what COLORTERM and
+# How many colors the terminal shows: AI_ASK_COLORS, else what COLORTERM and
 # TERM say. Over ssh COLORTERM is often not passed on, which only means 256.
-COLOR_DEPTH="${CLAUDE_ASK_COLORS:-${CONF[colors]/#auto/}}"
+COLOR_DEPTH="${AI_ASK_COLORS:-${CONF[colors]/#auto/}}"
 if [[ -n "${NO_COLOR:-}" ]]; then
   COLOR_DEPTH=none
-elif [[ -z "$COLOR_DEPTH" && "${TERM:-}" == dumb && -z "${CLAUDE_ASK_FORCE_TTY:-}" ]]; then
+elif [[ -z "$COLOR_DEPTH" && "${TERM:-}" == dumb && -z "${AI_ASK_FORCE_TTY:-}" ]]; then
   COLOR_DEPTH=none
 elif [[ -z "$COLOR_DEPTH" ]]; then
   case "${COLORTERM:-}:${TERM:-}" in
@@ -1832,7 +1889,7 @@ case "$COLOR_DEPTH" in
     unset _color
     ;;
   *)
-    echo "Error: CLAUDE_ASK_COLORS must be one of: truecolor, 256, 16, none" >&2
+    echo "Error: AI_ASK_COLORS must be one of: truecolor, 256, 16, none" >&2
     exit 1
     ;;
 esac
@@ -1842,7 +1899,7 @@ esac
 # pipe) and they go to stderr if that is a terminal, else nowhere. The default
 # pager is for terminals too: a --pager given on the command line still runs.
 OUT_TTY=0
-if [[ -t 1 || -n "${CLAUDE_ASK_FORCE_TTY:-}" ]]; then OUT_TTY=1; fi
+if [[ -t 1 || -n "${AI_ASK_FORCE_TTY:-}" ]]; then OUT_TTY=1; fi
 if ((OUT_TTY)); then
   exec {BAR_FD}>&1
 elif [[ -t 2 ]]; then
@@ -1856,7 +1913,7 @@ if ((!OUT_TTY)) && [[ "$PAGER_IS_DEFAULT" -eq 1 ]]; then USE_PAGER=0; fi
 # final bar. The tests' stand-in for a terminal draws whatever TERM says.
 CLEAR_BELOW=$'\e[J'
 CURSOR_MOVES=1
-if [[ "${TERM:-dumb}" == dumb && -z "${CLAUDE_ASK_FORCE_TTY:-}" ]]; then
+if [[ "${TERM:-dumb}" == dumb && -z "${AI_ASK_FORCE_TTY:-}" ]]; then
   CLEAR_BELOW=""
   CURSOR_MOVES=0
 fi
@@ -2075,11 +2132,11 @@ render_status_bar_fitted() {
   printf -v "$_out" '%s' "$_bar"
 }
 
-# Set TERM_COLS: CLAUDE_ASK_COLUMNS, else the terminal's width, else COLUMNS
+# Set TERM_COLS: AI_ASK_COLUMNS, else the terminal's width, else COLUMNS
 read_term_cols() {
   local size
-  if [[ -n "${CLAUDE_ASK_COLUMNS:-}" ]]; then
-    TERM_COLS="$CLAUDE_ASK_COLUMNS"
+  if [[ -n "${AI_ASK_COLUMNS:-}" ]]; then
+    TERM_COLS="$AI_ASK_COLUMNS"
   elif size=$(stty size 2> /dev/null < /dev/tty); then
     TERM_COLS="${size#* }"
   else
@@ -2363,7 +2420,7 @@ STREAM_JQ_PID=""
 
 # Start the parser's jq. It closes every file descriptor it inherited past
 # stderr first, so it never holds claude's output or a pipe of the caller's
-# open after claude-ask closes it. SIGINT is ignored in it, so a Ctrl-C that stops
+# open after ai-ask closes it. SIGINT is ignored in it, so a Ctrl-C that stops
 # an answer in a chat does not stop the parser too.
 start_stream_jq() {
   # shellcheck disable=SC2034 # STREAM_JQ is the coprocess's fd array
@@ -2604,11 +2661,11 @@ extract_code_blocks() {
 }
 
 # Set CLIP_CMD to the command that copies stdin to the clipboard:
-# CLAUDE_ASK_CLIPBOARD, else wl-copy (Wayland), xclip or xsel (X11), pbcopy,
+# AI_ASK_CLIPBOARD, else wl-copy (Wayland), xclip or xsel (X11), pbcopy,
 # clip.exe (WSL).
 # Returns 1 when there is none.
 clipboard_cmd() {
-  CLIP_CMD="${CLAUDE_ASK_CLIPBOARD:-${CONF[clipboard]}}"
+  CLIP_CMD="${AI_ASK_CLIPBOARD:-${CONF[clipboard]}}"
   if [[ "$CLIP_CMD" == auto ]]; then CLIP_CMD=""; fi
   if [[ -z "$CLIP_CMD" ]]; then
     if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v wl-copy > /dev/null 2>&1; then
@@ -2636,7 +2693,7 @@ osc52_copy() {
   { : > /dev/tty; } 2> /dev/null || return 1
   encoded=$(printf '%s' "$1" | base64 | tr -d '\n') || return 1
   if ((${#encoded} > 100000)); then
-    echo "claude-ask: too long for the terminal's clipboard (OSC 52)" >&2
+    echo "ai-ask: too long for the terminal's clipboard (OSC 52)" >&2
     return 1
   fi
   printf '\e]52;c;%s\a' "$encoded" > /dev/tty
@@ -2663,7 +2720,7 @@ yank_text() {
     to+=("the terminal's clipboard")
   fi
   if ((${#to[@]} == 0)); then
-    echo "claude-ask: nowhere to yank to: no clipboard command worked (set CLAUDE_ASK_CLIPBOARD), not in tmux, and no terminal" >&2
+    echo "ai-ask: nowhere to yank to: no clipboard command worked (set AI_ASK_CLIPBOARD), not in tmux, and no terminal" >&2
     return 1
   fi
   newlines="${text//[!$'\n']/}"
@@ -2678,19 +2735,19 @@ yank_text() {
 yank_answer() {
   local answer="$1" mode="$2" n="${3:-}" note="${4:-}" text="" what block count
   if [[ -z "$answer" ]]; then
-    echo "claude-ask: there is no answer to yank" >&2
+    echo "ai-ask: there is no answer to yank" >&2
     return 1
   fi
   if [[ "$mode" == code ]]; then
     extract_code_blocks "$answer"
     count=${#CODE_BLOCKS[@]}
     if ((count == 0)); then
-      echo "claude-ask: the answer has no code blocks" >&2
+      echo "ai-ask: the answer has no code blocks" >&2
       return 1
     fi
     if [[ -n "$n" ]]; then
       if ((n < 1 || n > count)); then
-        echo "claude-ask: there is no code block $n (the answer has $count)" >&2
+        echo "ai-ask: there is no code block $n (the answer has $count)" >&2
         return 1
       fi
       text="${CODE_BLOCKS[n - 1]}"
@@ -2713,7 +2770,7 @@ yank_answer() {
 # session_file_ok FILE: whether FILE is one JSON object; if not, says so
 session_file_ok() {
   if ! jq -se 'length == 1 and (.[0] | type == "object")' "$1" > /dev/null 2>&1; then
-    echo "claude-ask: $(basename "$1" .json) is not a valid session file ($1)" >&2
+    echo "ai-ask: $(basename "$1" .json) is not a valid session file ($1)" >&2
     return 1
   fi
 }
@@ -3073,7 +3130,7 @@ run_theme_demo() {
       render_status_bar bar_text "$s" "$sample_model" "$sample_in" "$sample_out" "" "" "running"
       printf '%s' "$bar_text"
       idx=$(((idx + 1) % ${#SPINNER[@]}))
-      sleep "${CLAUDE_ASK_DEMO_DELAY:-0.08}"
+      sleep "${AI_ASK_DEMO_DELAY:-0.08}"
     done
     printf '\n'
 
@@ -3314,7 +3371,7 @@ run_demo_output() {
       while IFS= read -r line; do
         process_stream_line "$line" || continue
         show_stream_event
-      done < <(generate_mock_stream "$size" "${CLAUDE_ASK_DEMO_DELAY:-0.03}")
+      done < <(generate_mock_stream "$size" "${AI_ASK_DEMO_DELAY:-0.03}")
 
       if [[ "$STREAM_OUTPUT" -eq 1 ]]; then render_flush; fi
       print_batch_answer
@@ -3503,7 +3560,7 @@ show_history() {
   local q_width=40 name_width=$((MAX_DISPLAY_NAME + 1)) idx_width=${#files[@]} room
   idx_width=${#idx_width}
   TERM_COLS=0
-  if ((OUT_TTY)) || [[ -n "${CLAUDE_ASK_COLUMNS:-}" ]]; then read_term_cols; fi
+  if ((OUT_TTY)) || [[ -n "${AI_ASK_COLUMNS:-}" ]]; then read_term_cols; fi
   if ((TERM_COLS > 0)); then
     room=$((TERM_COLS - idx_width - 3 - 13 - 3 - name_width - 3 - 12))
     # " groq" after the size
@@ -3629,7 +3686,7 @@ delete_files() {
   done
   if ((!FORCE)); then
     if [[ ! -t 0 ]]; then
-      echo "claude-ask: not deleting without a terminal to ask at (--force to do it)" >&2
+      echo "ai-ask: not deleting without a terminal to ask at (--force to do it)" >&2
       return 1
     fi
     read -r -p "Delete $count saved session$( ((count == 1)) || printf s)? [y/N] " answer || answer=""
@@ -3648,7 +3705,7 @@ delete_files() {
 delete_session() {
   local rc=0
   find_session "$1" || rc=$?
-  if ((rc == 1)); then echo "claude-ask: no session $1 (--history lists them)" >&2; fi
+  if ((rc == 1)); then echo "ai-ask: no session $1 (--history lists them)" >&2; fi
   if ((rc != 0)); then return 1; fi
   delete_files "$FOUND_SESSION"
 }
@@ -3837,7 +3894,7 @@ log_usage() {
     umask 077
     printf '%s\n' "$entry" >> "$USAGE_LOG"
   ) 2> /dev/null; then
-    printf 'claude-ask: could not record the usage in %s\n' "$USAGE_LOG" >&2
+    printf 'ai-ask: could not record the usage in %s\n' "$USAGE_LOG" >&2
   fi
   return 0
 }
@@ -3934,15 +3991,15 @@ fi
 if [[ "$YANK_PREVIOUS" -eq 1 ]]; then
   newest=$(newest_session_file)
   if [[ -z "$newest" ]]; then
-    echo "claude-ask: no saved session to yank from" >&2
+    echo "ai-ask: no saved session to yank from" >&2
     exit 1
   fi
   yank_session_file "$newest"
   exit
 fi
 
-# Allow sourcing for tests: if _CLAUDE_ASK_SOURCED is set, stop here
-if [[ -n "${_CLAUDE_ASK_SOURCED:-}" ]]; then
+# Allow sourcing for tests: if _AI_ASK_SOURCED is set, stop here
+if [[ -n "${_AI_ASK_SOURCED:-}" ]]; then
   # shellcheck disable=SC2317 # exit is reached only when executed, not sourced
   return 0 2> /dev/null || exit 0
 fi
@@ -4084,7 +4141,7 @@ run_dir_base="${XDG_RUNTIME_DIR:-}"
 if [[ ! -d "$run_dir_base" || ! -w "$run_dir_base" ]]; then
   run_dir_base="${TMPDIR:-/tmp}"
 fi
-RUN_DIR=$(mktemp -d "${run_dir_base}/claude-ask.XXXXXX")
+RUN_DIR=$(mktemp -d "${run_dir_base}/ai-ask.XXXXXX")
 
 CLAUDE_PID=""
 
@@ -4193,7 +4250,7 @@ render_finish_block() {
 }
 
 # render_ready [force]: run the pager on the finished blocks and show them, if
-# it is time. CLAUDE_ASK_RENDER_EVERY (milliseconds) replaces the wait of twice
+# it is time. AI_ASK_RENDER_EVERY (milliseconds) replaces the wait of twice
 # the last run. If the pager gives nothing back, the text itself is shown.
 render_ready() {
   [[ -n "$RENDER_READY" ]] || return 0
@@ -4210,8 +4267,8 @@ render_ready() {
   RENDER_SHOWN=1
   emit_text "$out"
   local end="${EPOCHREALTIME/[.,]/}"
-  if [[ -n "${CLAUDE_ASK_RENDER_EVERY:-}" ]]; then
-    RENDER_NEXT=$((end + CLAUDE_ASK_RENDER_EVERY * 1000))
+  if [[ -n "${AI_ASK_RENDER_EVERY:-}" ]]; then
+    RENDER_NEXT=$((end + AI_ASK_RENDER_EVERY * 1000))
   else
     RENDER_NEXT=$((end + 2 * (end - now)))
   fi
@@ -4524,15 +4581,15 @@ ask_once() {
     MODEL="$MODEL_GOOD"
     MODEL_RESTORED=0
     show_final_status_bar
-    printf 'claude-ask: %s\n' "$stream_error" >&2
+    printf 'ai-ask: %s\n' "$stream_error" >&2
     if [[ "$PROVIDER" == groq && -z "$MODEL" ]]; then
       MODEL="${CONF[model_groq]/#default/$GROQ_MODEL}"
     fi
     if [[ "$MODEL" == "$bad_model" ]]; then
-      echo "claude-ask: --model with no value lists the models (--refresh updates the list)" >&2
+      echo "ai-ask: --model with no value lists the models (--refresh updates the list)" >&2
       retry=0
     else
-      printf 'claude-ask: model %s not found; back to %s\n' "${bad_model:-?}" "${MODEL:-the default model}" >&2
+      printf 'ai-ask: model %s not found; back to %s\n' "${bad_model:-?}" "${MODEL:-the default model}" >&2
     fi
     debug_log "model_not_found: model=$bad_model fallback=${MODEL:-default} retry=$retry"
     if ((retry)); then
@@ -4573,29 +4630,29 @@ ask_once() {
     log_usage error "$turn_file"
   fi
   if [[ -n "$denied_tools" ]]; then
-    printf 'claude-ask: not permitted: %s\n' "$denied_tools" >&2
+    printf 'ai-ask: not permitted: %s\n' "$denied_tools" >&2
   fi
 
   # Report failures: claude's exit status, an error result, or no result
   if [[ "$claude_status" -ne 0 || "$status" == "error" ]]; then
     if [[ -n "$stream_error" ]]; then
-      printf 'claude-ask: %s\n' "$stream_error" >&2
+      printf 'ai-ask: %s\n' "$stream_error" >&2
     elif [[ "$claude_status" -ne 0 ]]; then
-      printf 'claude-ask: %s exited with status %d\n' "$CLAUDE_BIN" "$claude_status" >&2
+      printf 'ai-ask: %s exited with status %d\n' "$CLAUDE_BIN" "$claude_status" >&2
     else
-      printf 'claude-ask: the response ended without a result\n' >&2
+      printf 'ai-ask: the response ended without a result\n' >&2
     fi
     if [[ -s "$CLAUDE_STDERR" ]]; then
       sed 's/^/  /' "$CLAUDE_STDERR" >&2
     fi
     if [[ -n "$LAST_ANSWER" ]]; then LAST_ANSWER_NOTE="(from before: the last question failed)"; fi
     if ((RETRYING)) && grep -q -e '--resume-session-at' "$CLAUDE_STDERR" 2> /dev/null; then
-      echo "claude-ask: this claude does not take --resume-session-at, which /retry needs" >&2
+      echo "ai-ask: this claude does not take --resume-session-at, which /retry needs" >&2
     fi
     return 1
   fi
   if [[ "$PROVIDER" == groq ]] && grep -q '"stop_reason":"length"' "$RAW_JSON"; then
-    echo "claude-ask: the answer was cut off at the most this model can write" >&2
+    echo "ai-ask: the answer was cut off at the most this model can write" >&2
   fi
   LAST_QUESTION_DONE=1
   LAST_ANSWER_NOTE=""
@@ -4612,11 +4669,11 @@ ask_once() {
 }
 
 # In a popup: the whole answer from the top in a pager (the Markdown pager's
-# output read through CLAUDE_ASK_POPUP_PAGER, default "less -R -+F": -+F so
+# output read through AI_ASK_POPUP_PAGER, default "less -R -+F": -+F so
 # a LESS with -F does not quit at once on a short answer). Quitting it ends
-# claude-ask and so closes the popup. After a failure: wait for a key.
+# ai-ask and so closes the popup. After a failure: wait for a key.
 page_answer_in_popup() {
-  local failed="$1" pager="${CLAUDE_ASK_POPUP_PAGER:-${CONF[popup_pager]}}"
+  local failed="$1" pager="${AI_ASK_POPUP_PAGER:-${CONF[popup_pager]}}"
   if ((failed)) || [[ -z "$LAST_ANSWER" ]]; then
     printf '\n%spress a key to close%s' "$FG_DIM" "$RST"
     read -r -s -n 1 < /dev/tty || true
@@ -4629,7 +4686,7 @@ page_answer_in_popup() {
   fi
 }
 
-# --split and --popup: start claude-ask again in a new tmux pane or a popup
+# --split and --popup: start ai-ask again in a new tmux pane or a popup
 # with the same choices, and the question (if any) in a private temp file. tmux
 # gets it all as one command, run by the user's shell: display-popup before tmux
 # 3.3 has no -e and takes one word, so the variables go by env, in plain single
@@ -4641,7 +4698,7 @@ launch_in_tmux() {
   local self child=() envs=() var qfile="" envfile w h dir size command
   self=$(readlink -f "${BASH_SOURCE[0]}")
   child=(--theme "$THEME")
-  # From CLAUDE_ASK_EFFORT it goes in the environment file: as --effort it would
+  # From AI_ASK_EFFORT it goes in the environment file: as --effort it would
   # win over the session's own with -r
   if ((PROVIDER_GIVEN)); then child+=(--provider "$PROVIDER"); fi
   if ((EFFORT_GIVEN)); then child+=(--effort "${EFFORT:-default}"); fi
@@ -4655,7 +4712,7 @@ launch_in_tmux() {
   if [[ "$SAVE_RAW" -eq 1 ]]; then child+=(--save-raw); fi
   if ((FULL)); then child+=(--full); fi
   if [[ -n "$DEBUG_LOG" ]]; then child+=("--debug-log=$DEBUG_LOG"); fi
-  # CLAUDE_ASK_ARGS goes in the environment file, so only these
+  # AI_ASK_ARGS goes in the environment file, so only these
   for var in "${CLAUDE_CLI_ARGS[@]}"; do child+=(--claude-arg "$var"); done
   if [[ -n "$RESUME_ARG" ]]; then
     child+=("--resume=$RESUME_ARG")
@@ -4667,7 +4724,7 @@ launch_in_tmux() {
     code) child+=("--yank-code${YANK_CODE_N:+=$YANK_CODE_N}") ;;
   esac
 
-  envfile=$(mktemp "${run_dir_base}/claude-ask-env.XXXXXX")
+  envfile=$(mktemp "${run_dir_base}/ai-ask-env.XXXXXX")
   (
     restore_locale
     while IFS= read -r var; do
@@ -4680,11 +4737,11 @@ launch_in_tmux() {
       esac
     done < <(compgen -e)
   ) > "$envfile"
-  envs=("_CLAUDE_ASK_ENV_FILE=$envfile")
+  envs=("_AI_ASK_ENV_FILE=$envfile")
   if [[ -n "$question" ]]; then
-    qfile=$(mktemp "${run_dir_base}/claude-ask-question.XXXXXX")
+    qfile=$(mktemp "${run_dir_base}/ai-ask-question.XXXXXX")
     printf '%s' "$question" > "$qfile"
-    envs+=("_CLAUDE_ASK_QUESTION_TMP=$qfile")
+    envs+=("_AI_ASK_QUESTION_TMP=$qfile")
   fi
 
   local rc=0
@@ -4707,8 +4764,8 @@ launch_in_tmux() {
   else
     # A question is answered, then paged; quitting the pager closes the popup
     if [[ -n "$question" && "$INTERACTIVE" -eq 1 ]]; then child+=(-i); fi
-    if [[ -n "$question" && "$INTERACTIVE" -eq 0 ]]; then envs+=("_CLAUDE_ASK_PAGE_AFTER=1"); fi
-    size="${CLAUDE_ASK_POPUP_SIZE:-${CONF[popup_size]}}"
+    if [[ -n "$question" && "$INTERACTIVE" -eq 0 ]]; then envs+=("_AI_ASK_PAGE_AFTER=1"); fi
+    size="${AI_ASK_POPUP_SIZE:-${CONF[popup_size]}}"
     w="${size%%x*}"
     h="${size#*x}"
     # display-popup -E waits for the run in the popup and returns its exit
@@ -4722,7 +4779,7 @@ launch_in_tmux() {
   if ((rc != 0)); then
     rm -f "$envfile"
     if [[ -n "$qfile" ]]; then rm -f "$qfile"; fi
-    echo "claude-ask: tmux could not start the $TMUX_MODE (status $rc)" >&2
+    echo "ai-ask: tmux could not start the $TMUX_MODE (status $rc)" >&2
     return 1
   fi
 }
@@ -4734,7 +4791,7 @@ resume_session() {
   if [[ -n "$RESUME_ARG" ]]; then
     find_session "$RESUME_ARG" || rc=$?
     if ((rc == 1)); then
-      echo "claude-ask: no session $RESUME_ARG (--history lists them)" >&2
+      echo "ai-ask: no session $RESUME_ARG (--history lists them)" >&2
     fi
     if ((rc != 0)); then return 1; fi
     file="$FOUND_SESSION"
@@ -4742,9 +4799,9 @@ resume_session() {
     if ((PROVIDER_GIVEN)); then file=$(newest_session_of "$PROVIDER"); else file=$(newest_session_file); fi
     if [[ -z "$file" ]]; then
       if ((PROVIDER_GIVEN)); then
-        echo "claude-ask: no saved session with $PROVIDER to resume" >&2
+        echo "ai-ask: no saved session with $PROVIDER to resume" >&2
       else
-        echo "claude-ask: no saved session to resume" >&2
+        echo "ai-ask: no saved session to resume" >&2
       fi
       return 1
     fi
@@ -4760,16 +4817,16 @@ resume_session() {
        (.provider // "claude")]
     | map(tostring | clean + "\u0000") | add' "$file")
   if [[ -z "${fields[0]:-}" ]]; then
-    echo "claude-ask: $(basename "$file" .json) has no session id and cannot be resumed" >&2
+    echo "ai-ask: $(basename "$file" .json) has no session id and cannot be resumed" >&2
     return 1
   fi
   if [[ " ${PROVIDERS[*]} " != *" ${fields[11]:-} "* ]]; then
-    echo "claude-ask: $(basename "$file" .json) is with ${fields[11]:-?}, which this claude-ask does not know" >&2
+    echo "ai-ask: $(basename "$file" .json) is with ${fields[11]:-?}, which this ai-ask does not know" >&2
     return 1
   fi
   if [[ "${fields[11]}" != "$PROVIDER" ]]; then
     if ((PROVIDER_GIVEN)); then
-      echo "claude-ask: $(basename "$file" .json) is with ${fields[11]}, not $PROVIDER; leave out --provider to continue it" >&2
+      echo "ai-ask: $(basename "$file" .json) is with ${fields[11]}, not $PROVIDER; leave out --provider to continue it" >&2
       return 1
     fi
     PROVIDER="${fields[11]}"
@@ -4782,7 +4839,7 @@ resume_session() {
   CONV_ASSISTANT_UUID="${fields[9]:-}"
   CONV_HAS_ANSWER="${fields[10]:-0}"
   # -e wins over the effort the session was last asked with, and that over
-  # CLAUDE_ASK_EFFORT. For the model, both -m and CLAUDE_ASK_MODEL win. Both win
+  # AI_ASK_EFFORT. For the model, both -m and AI_ASK_MODEL win. Both win
   # over the config file.
   if ((!EFFORT_GIVEN)) && effort_ok "${fields[4]:-}"; then EFFORT="${fields[4]}"; fi
   check_effort || return 1
@@ -4798,7 +4855,7 @@ resume_session() {
   if ((!CLAUDE_ARGS_FIXED)) && [[ "${fields[8]:-[]}" != "[]" ]]; then
     mapfile -d '' -t CLAUDE_ARGS < <(jq -j 'map(. + "\u0000") | add // ""' <<< "${fields[8]}")
     printf -v header '%q ' "${CLAUDE_ARGS[@]}"
-    printf 'claude-ask: from the session, passing on to claude: %s\n' "${header% }" >&2
+    printf 'ai-ask: from the session, passing on to claude: %s\n' "${header% }" >&2
   fi
   debug_log "resuming $file: session_id=$CONV_SESSION_ID turns=$CONV_TURNS effort=${EFFORT:-default} model=${MODEL:-default}"
 
@@ -4886,7 +4943,7 @@ provider_ready() {
   if [[ "$1" == groq ]]; then
     groq_ready
   elif ! command -v "$CLAUDE_BIN" > /dev/null 2>&1; then
-    echo "claude-ask: required command not found: $CLAUDE_BIN" >&2
+    echo "ai-ask: required command not found: $CLAUDE_BIN" >&2
     return 1
   fi
 }
@@ -4907,7 +4964,7 @@ chat_command() {
       if [[ -z "$arg" || "$arg" == "$PROVIDER" ]]; then
         chat_note "provider: $PROVIDER"
       elif [[ "$arg" == *[[:space:]]* || " ${PROVIDERS[*]} " != *" $arg "* ]]; then
-        echo "claude-ask: provider must be one of: ${PROVIDERS[*]}" >&2
+        echo "ai-ask: provider must be one of: ${PROVIDERS[*]}" >&2
       elif provider_ready "$arg"; then
         PROVIDER="$arg"
         # -m and -e were for the other one
@@ -4934,14 +4991,14 @@ chat_command() {
         chat_note "effort: $EFFORT"
       else
         effort_levels levels
-        echo "claude-ask: effort must be one of: $levels, or default" >&2
+        echo "ai-ask: effort must be one of: $levels, or default" >&2
       fi
       ;;
     /model)
       if [[ -z "$arg" ]]; then
         chat_note "model: ${MODEL:-default}${model:+ (last answer: $model)}"
       elif [[ "$arg" =~ [[:space:]] ]]; then
-        echo "claude-ask: a model name has no spaces" >&2
+        echo "ai-ask: a model name has no spaces" >&2
       elif [[ "$arg" == default ]]; then
         MODEL=""
         if [[ "$PROVIDER" == groq ]]; then MODEL="${CONF[model_groq]/#default/$GROQ_MODEL}"; fi
@@ -4960,7 +5017,7 @@ chat_command() {
         THEME="$arg"
         chat_note "theme: $THEME"
       else
-        echo "claude-ask: theme must be one of: ${THEMES[*]}" >&2
+        echo "ai-ask: theme must be one of: ${THEMES[*]}" >&2
       fi
       ;;
     /yank)
@@ -4969,19 +5026,19 @@ chat_command() {
       elif [[ "$arg" =~ ^code([[:space:]]+([1-9][0-9]*))?$ ]]; then
         yank_answer "$LAST_ANSWER" code "${BASH_REMATCH[2]}" "$LAST_ANSWER_NOTE" || true
       else
-        echo "claude-ask: /yank takes nothing, code, or code N" >&2
+        echo "ai-ask: /yank takes nothing, code, or code N" >&2
       fi
       ;;
     /status) chat_status ;;
     /retry)
       if [[ -n "$arg" ]]; then
-        echo "claude-ask: /retry takes nothing (set /effort or /model first)" >&2
+        echo "ai-ask: /retry takes nothing (set /effort or /model first)" >&2
       elif [[ -z "$LAST_QUESTION" ]]; then
-        echo "claude-ask: no question has been asked in this chat to retry" >&2
+        echo "ai-ask: no question has been asked in this chat to retry" >&2
       elif ((LAST_QUESTION_DONE)); then
-        echo "claude-ask: the last question was answered; ask it again to have it answered again with that answer in view" >&2
+        echo "ai-ask: the last question was answered; ask it again to have it answered again with that answer in view" >&2
       elif [[ -n "$CONV_SESSION_ID" && -z "$CONV_ASSISTANT_UUID" ]] && ((CONV_HAS_ANSWER)); then
-        echo "claude-ask: this session was saved before /retry could leave a turn out; ask the question again" >&2
+        echo "ai-ask: this session was saved before /retry could leave a turn out; ask the question again" >&2
       else
         return 3
       fi
@@ -4990,7 +5047,7 @@ chat_command() {
       new_conversation
       chat_note "new conversation"
       ;;
-    *) echo "claude-ask: unknown command $cmd (/help lists them)" >&2 ;;
+    *) echo "ai-ask: unknown command $cmd (/help lists them)" >&2 ;;
   esac
   return 0
 }
@@ -5268,7 +5325,7 @@ fi
 
 if [[ -n "$question" ]]; then
   ask_once "$question" || LAST_TURN_STATUS=$?
-  if [[ -n "${_CLAUDE_ASK_PAGE_AFTER:-}" && "$INTERACTIVE" -eq 0 ]]; then
+  if [[ -n "${_AI_ASK_PAGE_AFTER:-}" && "$INTERACTIVE" -eq 0 ]]; then
     page_answer_in_popup "$((LAST_TURN_STATUS != 0))"
   fi
 fi

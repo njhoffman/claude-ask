@@ -1,34 +1,34 @@
-# claude-ask
+# ai-ask
 
-Ask Claude, or an open model on Groq, a question in the terminal. `claude-ask` runs
+Ask Claude, or an open model on Groq, a question in the terminal. `ai-ask` runs
 `claude -p --output-format stream-json` (or calls Groq's API) and streams the answer, word by word or
 through a pager block by block, with a status bar (model and version, effort, tokens, cost, time)
 drawn just below the
 text as it arrives; the final bar stays under the answer.
 
 ```sh
-claude-ask "Explain git rebase"          # ask once
-claude-ask                               # chat: a "> " prompt after each answer
-claude-ask -i "Explain git rebase"       # ask, then keep chatting
-claude-ask -r "And with --onto?"         # follow up in the most recent session
-claude-ask -r                            # continue the most recent session as a chat
-claude-ask --resume=3                    # continue the third newest (or --resume=NAME)
-git diff | claude-ask                    # piped input is the question
-git diff | claude-ask "Review this"      # or follows the question
-claude-ask "List 3 colors" > colors.txt  # just the answer in the file
-claude-ask --theme powerline "..."       # minimal | bubbles | powerline
-claude-ask -e high -m sonnet "..."       # effort level and model
-claude-ask -p groq "..."                 # ask an open model on Groq
-claude-ask -Y "..."                      # copy the answer's code blocks
-claude-ask -y                            # copy the last saved answer
-claude-ask --split "..."                 # answer in a new tmux pane
-claude-ask --popup                       # chat in a tmux popup
-claude-ask --history                     # saved sessions
-claude-ask --session 1                   # replay the newest one
-claude-ask --search rebase               # sessions mentioning it, in any case
-claude-ask --prune 30d                   # delete old sessions, asking first
-claude-ask --version                     # print the version
-claude-ask --help                        # every option
+ai-ask "Explain git rebase"          # ask once
+ai-ask                               # chat: a "> " prompt after each answer
+ai-ask -i "Explain git rebase"       # ask, then keep chatting
+ai-ask -r "And with --onto?"         # follow up in the most recent session
+ai-ask -r                            # continue the most recent session as a chat
+ai-ask --resume=3                    # continue the third newest (or --resume=NAME)
+git diff | ai-ask                    # piped input is the question
+git diff | ai-ask "Review this"      # or follows the question
+ai-ask "List 3 colors" > colors.txt  # just the answer in the file
+ai-ask --theme powerline "..."       # minimal | bubbles | powerline
+ai-ask -e high -m sonnet "..."       # effort level and model
+ai-ask -p groq "..."                 # ask an open model on Groq
+ai-ask -Y "..."                      # copy the answer's code blocks
+ai-ask -y                            # copy the last saved answer
+ai-ask --split "..."                 # answer in a new tmux pane
+ai-ask --popup                       # chat in a tmux popup
+ai-ask --history                     # saved sessions
+ai-ask --session 1                   # replay the newest one
+ai-ask --search rebase               # sessions mentioning it, in any case
+ai-ask --prune 30d                   # delete old sessions, asking first
+ai-ask --version                     # print the version
+ai-ask --help                        # every option
 ```
 
 For Linux. Needs bash 5, `jq` 1.6 or newer, and `claude` (Claude Code), or for Groq
@@ -36,35 +36,35 @@ For Linux. Needs bash 5, `jq` 1.6 or newer, and `claude` (Claude Code), or for G
 tmux 3.2. CI runs on Ubuntu 22.04 and 24.04. Answers are rendered with
 `nvcat --pager less` (Neovim Markdown rendering, paged with `less` when
 printed straight to the terminal); without `nvcat` they print as plain text.
-`--pager CMD` (run with `bash -c`) or `CLAUDE_ASK_PAGER` picks another
+`--pager CMD` (run with `bash -c`) or `AI_ASK_PAGER` picks another
 renderer, `--no-pager` none. In a shell from `~/.shell`, `ask` is an alias
-for `claude-ask`.
-Sessions are saved to `${XDG_DATA_HOME:-~/.local/share}/claude-ask/sessions/`
+for `ai-ask`.
+Sessions are saved to `${XDG_DATA_HOME:-~/.local/share}/ai-ask/sessions/`
 (`SESSION_DIR` overrides; those in the old `~/.local/share/claude/cli-sessions`
-move there on the first run); `CLAUDE_ASK_BIN` names a different `claude` command. When
-`claude` fails, its error is printed and `claude-ask` exits non-zero.
-`--debug-log` writes to `~/.local/state/claude-ask/debug.log`
+move there on the first run); `AI_ASK_BIN` names a different `claude` command. When
+`claude` fails, its error is printed and `ai-ask` exits non-zero.
+`--debug-log` writes to `~/.local/state/ai-ask/debug.log`
 (`--debug-log=FILE` for another file).
 
 `-e` / `--effort` sets the effort (thinking) level, one of `low`, `medium`,
 `high`, `xhigh`, `max`, and `-m` / `--model` the model (an alias such as
 `opus` or a full name). The defaults are in the [config file](#config-file): `low`
-effort, and `claude`'s own model. `CLAUDE_ASK_EFFORT` and `CLAUDE_ASK_MODEL` win over
+effort, and `claude`'s own model. `AI_ASK_EFFORT` and `AI_ASK_MODEL` win over
 it, for `claude` only, and `-e default` asks for no level. Both are passed on every turn. The status bar shows the
 model with its version (`opus 5.5`) and, after it, the effort level; with
 `default`, `claude` uses its own setting, which the bar shows once the first
 answer is finished (it is read from the session file `claude` keeps). The level's
 color goes from gray for `low` through yellow, orange and light red to red for
 `max`. `-r` keeps the effort and model the session was
-last asked with, unless `-e` or `-m` is given (`CLAUDE_ASK_MODEL` also wins over the
-session's model, but `CLAUDE_ASK_EFFORT` not over its effort). When `claude` does not know
-the model, the turn is not saved and `claude-ask` goes back to the last model
+last asked with, unless `-e` or `-m` is given (`AI_ASK_MODEL` also wins over the
+session's model, but `AI_ASK_EFFORT` not over its effort). When `claude` does not know
+the model, the turn is not saved and `ai-ask` goes back to the last model
 that answered (or the default); a model `-r` restored is then retried with
 the default.
 
 `claude` is started without your hooks and MCP servers, which can take longer to start
 than the answer does. `--full` starts it with them, for a question that needs an MCP
-server's tools, and `CLAUDE_ASK_FULL=1` always does. A saved session does not remember
+server's tools, and `AI_ASK_FULL=1` always does. A saved session does not remember
 it: give `--full` again with `-r`. A `--settings` of your own (`--claude-arg`) replaces the one
 that turns the hooks off, so they run.
 
@@ -75,12 +75,20 @@ the answer. `\e` opens `$VISUAL` or `$EDITOR`, which can hold arguments
 (`code --wait`).
 
 In a terminal too narrow for the whole status bar, segments are left out
-from the right (done, duration, cost, tokens); `CLAUDE_ASK_COLUMNS` sets the
+from the right (done, duration, cost, tokens); `AI_ASK_COLUMNS` sets the
 width it is fitted to.
+
+## Names
+
+`claude-ask` is `ai-ask --provider=claude` and `groq-ask` is `ai-ask --provider=groq`:
+links to `ai-ask`, which `just install` makes, so they work in scripts too. With `-r` each
+goes on with its own provider's newest session. The project was called `claude-ask` until 0.23.0:
+its files moved to `ai-ask` directories, and `CLAUDE_ASK_*` variables still count where the
+`AI_ASK_*` one is not set.
 
 ## Config file
 
-`${XDG_CONFIG_HOME:-~/.config}/claude-ask/config` holds the default settings. The first run
+`${XDG_CONFIG_HOME:-~/.config}/ai-ask/config` holds the default settings. The first run
 that asks something writes it, with every setting and its default, and a line on what each
 takes; after that it is yours, and nothing changes it. It has `KEY=VALUE` lines:
 
@@ -96,9 +104,9 @@ full=false
 The others are `theme`, `pager` (`none` for plain text), `stream`, `save_raw`, `split`,
 `popup_size`, `popup_pager`, `usage_limit`, `colors`, `clipboard`, `session_dir` and
 `claude_args`. A switch wins over a resumed session, that over the environment variables
-(but `CLAUDE_ASK_MODEL` and `CLAUDE_ASK_ARGS` win over a session's), and those over the
+(but `AI_ASK_MODEL` and `AI_ASK_ARGS` win over a session's), and those over the
 file. The file is read as text: nothing in it runs, though `pager`, `popup_pager` and
-`clipboard` are commands `claude-ask` then uses. A wrong value stops the run and names its line;
+`clipboard` are commands `ai-ask` then uses. A wrong value stops the run and names its line;
 a setting it does not know only warns. A setting left out has its default.
 
 ## Groq
@@ -106,7 +114,7 @@ a setting it does not know only warns. A setting left out has its default.
 `-p groq` (`--provider=groq`, or `provider=groq` in the config file) asks a model on
 [Groq](https://console.groq.com/docs) instead of Claude. It needs an API key in
 `GROQ_API_KEY`. The model is `openai/gpt-oss-120b` unless `model_groq` or `-m` names
-another; `claude-ask -p groq --refresh` lists them with their prices.
+another; `ai-ask -p groq --refresh` lists them with their prices.
 
 - Groq only answers: it has no tools and does not see your files, `CLAUDE.md` or hooks.
 - It keeps no conversation, so the answered turns are sent again with each question, and
@@ -121,17 +129,17 @@ another; `claude-ask -p groq --refresh` lists them with their prices.
 
 ## Switches
 
-`claude-ask --help VALUE` (`--help high`, `--help powerline`) has a page for each value a
-switch takes, and `man claude-ask` all of it in one.
+`ai-ask --help VALUE` (`--help high`, `--help powerline`) has a page for each value a
+switch takes, and `man ai-ask` all of it in one.
 
 <!-- help: just readme-help -->
 ```text
-claude-ask - Ask Claude or Groq a question in the terminal, with a status bar
+ai-ask - Ask Claude or Groq a question in the terminal, with a status bar
 
 Usage:
-  claude-ask [switches]
-  claude-ask [switches] "QUESTION"
-  COMMAND | claude-ask [switches] ["QUESTION"]
+  ai-ask [switches]
+  ai-ask [switches] "QUESTION"
+  COMMAND | ai-ask [switches] ["QUESTION"]
 
 Description:
   With no question it opens a chat: each answer is followed by a "> " prompt for
@@ -141,6 +149,8 @@ Description:
 
   Piped input is the question, or goes after the one given. When stdout is not a
   terminal it gets only the answer.
+
+  claude-ask and groq-ask are ai-ask with --provider=claude and --provider=groq.
 
   Short switches can be bundled (-ir), and --switch=VALUE can be written
   --switch VALUE where the value is not optional.
@@ -188,7 +198,7 @@ Switches:
       --claude-arg=WORD    One more word for claude's command line; repeat for
                            each
       --debug-log[=FILE]   Write debug messages to FILE (default:
-                           ~/.local/state/claude-ask/debug.log)
+                           ~/.local/state/ai-ask/debug.log)
       --demo-themes        Show example status bars for all themes and exit
       --demo-output        Simulate streamed answers and exit
       --completions=SHELL  Print a completion script and exit (bash, zsh, fish)
@@ -198,59 +208,56 @@ Switches:
                            high
 
 Environment:
-  SESSION_DIR                   Where sessions are saved
-  VISUAL, EDITOR                The editor for \e, with any arguments (default:
-                                vi)
-  NO_COLOR                      When set and not empty, no colors
-  CLICOLOR_FORCE                When 1, this help is colored in a pipe too
-  CLAUDE_ASK_BIN                The claude command to run (default: claude)
-  CLAUDE_ASK_ARGS               Words for claude's command line, quoted as in a
-                                shell
-  GROQ_API_KEY                  The key for --provider=groq
-  CLAUDE_ASK_PROVIDER           The default provider
-  CLAUDE_ASK_EFFORT             The default effort level for claude
-  CLAUDE_ASK_MODEL              The default model for claude
-  CLAUDE_ASK_FULL               When set and not 0, --full is the default
-  CLAUDE_ASK_PAGER              The default pager command (default: nvcat
-                                --pager less)
-  CLAUDE_ASK_COLORS             Color depth (truecolor, 256, 16, none; default:
-                                from COLORTERM and TERM)
-  CLAUDE_ASK_COLUMNS            The width the status bar is fitted to (default:
-                                the terminal's)
-  CLAUDE_ASK_CLIPBOARD          Command that copies stdin, run with bash -c
-                                (default: wl-copy, xclip, xsel or pbcopy)
-  CLAUDE_ASK_POPUP_SIZE         Size of --popup, WIDTH or WIDTHxHEIGHT (default:
-                                80%)
-  CLAUDE_ASK_POPUP_PAGER        Pager for the answer in --popup (default: less
-                                -R -+F)
-  CLAUDE_ASK_RENDER_EVERY       Milliseconds between pager runs while streaming
-                                (default: twice the last run's time)
-  CLAUDE_ASK_DEMO_DELAY         Seconds between demo frames (default: 0.08
-                                themes, 0.03 output)
-  CLAUDE_ASK_FORCE_INTERACTIVE  Chat even when stdin is not a terminal, for
-                                tests
-  CLAUDE_ASK_FORCE_TTY          Draw as if stdout were a terminal, for tests
+  SESSION_DIR               Where sessions are saved
+  VISUAL, EDITOR            The editor for \e, with any arguments (default: vi)
+  NO_COLOR                  When set and not empty, no colors
+  CLICOLOR_FORCE            When 1, this help is colored in a pipe too
+  AI_ASK_BIN                The claude command to run (default: claude)
+  AI_ASK_ARGS               Words for claude's command line, quoted as in a
+                            shell
+  GROQ_API_KEY              The key for --provider=groq
+  AI_ASK_PROVIDER           The default provider
+  AI_ASK_EFFORT             The default effort level for claude
+  AI_ASK_MODEL              The default model for claude
+  AI_ASK_FULL               When set and not 0, --full is the default
+  AI_ASK_PAGER              The default pager command (default: nvcat --pager
+                            less)
+  AI_ASK_COLORS             Color depth (truecolor, 256, 16, none; default: from
+                            COLORTERM and TERM)
+  AI_ASK_COLUMNS            The width the status bar is fitted to (default: the
+                            terminal's)
+  AI_ASK_CLIPBOARD          Command that copies stdin, run with bash -c
+                            (default: wl-copy, xclip, xsel or pbcopy)
+  AI_ASK_POPUP_SIZE         Size of --popup, WIDTH or WIDTHxHEIGHT (default:
+                            80%)
+  AI_ASK_POPUP_PAGER        Pager for the answer in --popup (default: less -R
+                            -+F)
+  AI_ASK_RENDER_EVERY       Milliseconds between pager runs while streaming
+                            (default: twice the last run's time)
+  AI_ASK_DEMO_DELAY         Seconds between demo frames (default: 0.08 themes,
+                            0.03 output)
+  AI_ASK_FORCE_INTERACTIVE  Chat even when stdin is not a terminal, for tests
+  AI_ASK_FORCE_TTY          Draw as if stdout were a terminal, for tests
 
 Files:
-  ~/.config/claude-ask/config            Default settings, written by the first
-                                         run that asks something
-  ~/.local/share/claude-ask/sessions/    Saved sessions, one JSON file each
-  ~/.local/share/claude-ask/usage.jsonl  What each request used, one JSON line
-                                         each
-  ~/.cache/claude-ask/models.tsv         The models --refresh found (Groq's in
-                                         models-groq.tsv)
-  ~/.local/state/claude-ask/history      Questions, for the prompt's up arrow
+  ~/.config/ai-ask/config            Default settings, written by the first run
+                                     that asks something
+  ~/.local/share/ai-ask/sessions/    Saved sessions, one JSON file each
+  ~/.local/share/ai-ask/usage.jsonl  What each request used, one JSON line each
+  ~/.cache/ai-ask/models.tsv         The models --refresh found (Groq's in
+                                     models-groq.tsv)
+  ~/.local/state/ai-ask/history      Questions, for the prompt's up arrow
 
 Examples:
-  claude-ask "Explain git rebase"
+  ai-ask "Explain git rebase"
       Ask one question
-  claude-ask -r "And with --onto?"
+  ai-ask -r "And with --onto?"
       Follow up in the newest session
-  git diff | claude-ask -e high "Review this"
+  git diff | ai-ask -e high "Review this"
       Ask about piped input, with more thinking
-  claude-ask -p groq "Explain git rebase"
+  ai-ask -p groq "Explain git rebase"
       Ask an open model on Groq
-  claude-ask -Y "A bash loop over lines of a file"
+  ai-ask -Y "A bash loop over lines of a file"
       Ask, and copy the code in the answer
 ```
 <!-- /help -->
@@ -267,15 +274,15 @@ no terminal to ask at they refuse unless given `--force`. `--save-raw` also keep
 
 ## Models
 
-`claude-ask --refresh` gets the models `claude` offers your account, each with its name and
-description, prints them and saves them in `~/.cache/claude-ask/models.tsv`. It takes a few
-seconds and asks no model anything, so it costs nothing. From then on `claude-ask --model`
+`ai-ask --refresh` gets the models `claude` offers your account, each with its name and
+description, prints them and saves them in `~/.cache/ai-ask/models.tsv`. It takes a few
+seconds and asks no model anything, so it costs nothing. From then on `ai-ask --model`
 with no value lists them, and completion offers them after `--model` and `--model=`. Before
 the first `--refresh` both know only the aliases. Run it again when there are new models.
 
 ## Usage
 
-Every request adds a line to `${XDG_DATA_HOME:-~/.local/share}/claude-ask/usage.jsonl`
+Every request adds a line to `${XDG_DATA_HOME:-~/.local/share}/ai-ask/usage.jsonl`
 (`.usage.jsonl` in `SESSION_DIR` when that is set): when it began, `status` (`ok`, `error`
 or `interrupted`), `model`, `effort`, `input_tokens`, `output_tokens`, `duration_ms` and
 `cost_usd`, but nothing of the question or the answer. `--usage` lists the newest 20
@@ -293,17 +300,17 @@ or `interrupted`), `model`, `effort`, `input_tokens`, `output_tokens`, `duration
 
 ## Passing options to claude
 
-`--claude-arg WORD`, once per word, or `CLAUDE_ASK_ARGS` with shell-style quoting,
+`--claude-arg WORD`, once per word, or `AI_ASK_ARGS` with shell-style quoting,
 add to `claude`'s command line:
 
 ```sh
-claude-ask --claude-arg --add-dir --claude-arg ../src "Compare them"
-export CLAUDE_ASK_ARGS="--append-system-prompt 'Be brief.'"
+ai-ask --claude-arg --add-dir --claude-arg ../src "Compare them"
+export AI_ASK_ARGS="--append-system-prompt 'Be brief.'"
 ```
 
 They are saved with the session, and `-r` uses them again and says which, since
 they can decide what tools may do; words given to that `-r` replace them. What
-claude-ask sets itself (`-p`, `--output-format`, `--resume` and so on) is refused,
+ai-ask sets itself (`-p`, `--output-format`, `--resume` and so on) is refused,
 and `--effort` and `--model` have their own options.
 
 ## Streaming
@@ -313,7 +320,7 @@ With a pager, each finished block (a paragraph, a whole list, a whole code block
 rendered as it completes, since `nvcat` prints nothing until its input ends, so a
 long list or code block appears when it closes. Blocks that finish while the
 renderer is still busy go through together, so text can come in bursts when it
-arrives quickly (`CLAUDE_ASK_RENDER_EVERY`, in milliseconds, sets the time between
+arrives quickly (`AI_ASK_RENDER_EVERY`, in milliseconds, sets the time between
 runs). `--no-stream` shows only the status bar until the answer is complete, then
 renders it all at once.
 
@@ -331,7 +338,7 @@ taking each line for a question.
 When stdout is not a terminal it gets only the answer: no status bar, cursor
 moves, colors or default pager (a `--pager` you give still runs). The status bar
 goes to stderr if that is a terminal. `NO_COLOR` turns off colors everywhere.
-Colors follow `COLORTERM` and `TERM` (24-bit, 256 or 16); `CLAUDE_ASK_COLORS` is
+Colors follow `COLORTERM` and `TERM` (24-bit, 256 or 16); `AI_ASK_COLORS` is
 `truecolor`, `256`, `16` or `none`, for a terminal that says otherwise, as over
 ssh, where `COLORTERM` is often not passed on.
 
@@ -379,7 +386,7 @@ failed turn is left out of its session (`--resume-session-at`, which `claude
 --help` does not list; `just smoke` checks it). It does not ask again a question
 that was answered: ask it yourself, and `claude` will see the answer it gave. Lines typed during an answer wait at
 the next prompt, joined with `⏎`, until you press Enter. Questions are kept in
-`~/.local/state/claude-ask/history` for the up arrow; a multi-line one comes back
+`~/.local/state/ai-ask/history` for the up arrow; a multi-line one comes back
 on one line, with `⏎` for each line break. Each conversation is one session file with a `turns` list;
 `--history` shows the turn count, fitted to the terminal, and `--session` replays
 every turn, in one pager when there are several.
@@ -388,7 +395,7 @@ every turn, in one pager when there are several.
 
 `-y` copies the answer, `-Y` its fenced code blocks (a blank line between
 them) and `--yank-code=N` only block N. They go to the clipboard (wl-copy on
-Wayland, xclip or xsel on X11, pbcopy on macOS; `CLAUDE_ASK_CLIPBOARD` is a
+Wayland, xclip or xsel on X11, pbcopy on macOS; `AI_ASK_CLIPBOARD` is a
 command run with `bash -c` that reads the text on stdin) and, inside tmux, to
 a tmux buffer (`prefix ]` pastes it), which tmux also sends to the outer
 terminal's clipboard. With no clipboard command and no tmux, as over ssh, the
@@ -399,14 +406,14 @@ one `--session ID|N` names) and exit. `-i -y` copies every answer in a chat.
 
 ## tmux
 
-`--split` starts claude-ask in a new pane: side by side when the current
+`--split` starts ai-ask in a new pane: side by side when the current
 pane is more than twice as wide as it is tall and each half keeps 80
 columns, otherwise one above the other (`--split=h` or `--split=v` to
 choose). With a question, the answer streams in the new pane, which stays
 open as a chat, and you stay where you were; without one, the chat opens
 there and so does the focus. `--popup` uses a tmux popup instead
-(`CLAUDE_ASK_POPUP_SIZE`, e.g. `90%` or `120x40`): a question's answer
-streams, then opens in a pager (`CLAUDE_ASK_POPUP_PAGER`, default
+(`AI_ASK_POPUP_SIZE`, e.g. `90%` or `120x40`): a question's answer
+streams, then opens in a pager (`AI_ASK_POPUP_PAGER`, default
 `less -R -+F`), and quitting the pager closes the popup; without a question
 it is a chat until `/quit`. Both pass on the other options and everything
 exported in your shell, which tmux would otherwise not see, in a private file
@@ -415,7 +422,7 @@ the new run reads and deletes, so API keys stay out of the process list.
 ## Install
 
 ```sh
-just install    # symlinks bin/claude-ask into ~/.local/bin, writes the completions and man page
+just install    # symlinks bin/ai-ask into ~/.local/bin, writes the completions and man page
 just uninstall  # removes them again (the symlink only if it is into this checkout)
 ```
 
@@ -424,17 +431,17 @@ effort levels, models, themes and saved session names. It needs nothing but the
 script itself:
 
 ```sh
-eval "$(claude-ask --completions bash)"      # in ~/.bashrc
-source <(claude-ask --completions zsh)       # in ~/.zshrc, after compinit
-claude-ask --completions fish | source       # in config.fish
+eval "$(ai-ask --completions bash)"      # in ~/.bashrc
+source <(ai-ask --completions zsh)       # in ~/.zshrc, after compinit
+ai-ask --completions fish | source       # in config.fish
 ```
 
 Or save it where your shell looks, which `just install` does: for zsh
-`~/.local/share/zsh/site-functions/_claude-ask` (that directory must be in `fpath`;
+`~/.local/share/zsh/site-functions/_ai-ask` (that directory must be in `fpath`;
 run `rm ~/.zcompdump*; compinit` once if zsh had cached its list), for bash
-`~/.local/share/bash-completion/completions/claude-ask`
+`~/.local/share/bash-completion/completions/ai-ask`
 (`BASH_COMPLETION_USER_DIR`), and for fish, if it is installed,
-`~/.config/fish/completions/claude-ask.fish`. The man page (`--manpage` prints it) goes to
+`~/.config/fish/completions/ai-ask.fish`. The man page (`--manpage` prints it) goes to
 `~/.local/share/man/man1/`. Saved files do not change with the
 script: run `just install` again after an update, or use the lines above.
 
@@ -446,4 +453,4 @@ Each tag `vX.Y.Z` gets a GitHub release with its `CHANGELOG.md` section
 (`scripts/release-notes X.Y.Z` prints it).
 The tests never call the real `claude`: `test/stubs/claude` replays a
 fixture from `test/fixtures/`.
-`docs/claude-ask.example.json` is a recorded stream-json session for reference.
+`docs/ai-ask.example.json` is a recorded stream-json session for reference.

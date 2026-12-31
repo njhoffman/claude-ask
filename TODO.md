@@ -1,6 +1,6 @@
-# claude-ask task list
+# ai-ask task list
 
-Open work on claude-ask. Every item carries a priority, `(p1)` high, `(p2)`
+Open work on ai-ask. Every item carries a priority, `(p1)` high, `(p2)`
 normal or `(p3)` low, and a category: `[bug]`, `[feature]`, `[refactor]`,
 `[docs]`, `[test]`, `[chore]` or `[perf]`.
 
@@ -45,10 +45,11 @@ Reviewed: 2026-12-31
 - [x] **A question over 128 KB is answered but not saved** (p2) [bug] (added 2026-12-31) (done 2026-12-31 09:37)
   `save_session` passes the question to `jq` with `--arg`, and Linux allows 128 KB for one
   argument (found by piping in 200 KB): no session file, so `-r` cannot continue it. Use a file.
-- [~] **Rename the project to ai-ask** (p1) [feature] (added 2026-12-31)
+- [x] **Rename the project to ai-ask** (p1) [feature] (added 2026-12-31) (done 2026-12-31 09:38)
   `ai-ask` is the command, `claude-ask` and `groq-ask` are it with `--provider` set. Move the
   saved sessions, usage log, config and history, and keep the `CLAUDE_ASK_*` variables working.
-- [ ] **"stdout a file, stderr a terminal" can fail on a busy machine** (p3) [test] (added 2026-12-31)
+- [ ] **Terminal and Ctrl-C tests can fail on a busy machine** (p3) [test] (added 2026-12-31)
+  Also "Ctrl-C stops the answer", "a paste arriving in pieces" and "the width comes from", at a load of 28.
   `test/pipes_and_files.bats`: failed once in a full run at a load of 23 on 8 cores, passed on
   retry and 15 of 15 alone. The pty helper's output had no bar; perhaps it ends before reading all.
 - [ ] **Groq's web search and code execution** (p3) [feature] (added 2026-12-31)

@@ -30,7 +30,7 @@ teardown() {
 }
 
 # in_tmux STEP...: run the steps at a shell in a tmux pane with the client
-# attached to the pseudo-terminal. CA is the claude-ask command line there.
+# attached to the pseudo-terminal. CA is the ai-ask command line there.
 # "echo AF""TER" (and the like) prints a word the typed line does not hold.
 # PS1 is set in the pane's command: tmux runs it with $SHELL -c, and when
 # that is bash a non-interactive bash drops an inherited PS1.
@@ -49,7 +49,7 @@ in_tmux() {
   tmux -L popup-test capture-pane -p 2>&1 | grep -v '^$' || true
 }
 
-CA="$BATS_TEST_DIRNAME/../bin/claude-ask"
+CA="$BATS_TEST_DIRNAME/../bin/ai-ask"
 
 @test "popup: a question's answer is paged, and quitting the pager closes it" {
   in_tmux "send:$CA --popup q; echo RC=\$?\\r" 'expect:(END)' 'sleep:0.3' 'send:q' \
@@ -80,11 +80,11 @@ printf '%s' "\$ONLY_IN_THE_PANE" > "$TEST_TEMP_DIR/seen"
 cat "$FIXTURES_DIR/full_session.jsonl"
 STUB
   chmod +x "$TEST_TEMP_DIR/env-claude"
-  export CLAUDE_ASK_BIN="$TEST_TEMP_DIR/env-claude"
+  export AI_ASK_BIN="$TEST_TEMP_DIR/env-claude"
   in_tmux "send:export ONLY_IN_THE_PANE='from this shell'; $CA --popup q; echo RC=\$?\\r" 'expect:(END)' 'sleep:0.3' 'send:q' 'expect:RC=0'
   [ "$status" -eq 0 ]
   [ "$(cat "$TEST_TEMP_DIR/seen")" = "from this shell" ]
-  [ -z "$(ls "$XDG_RUNTIME_DIR" | grep claude-ask-env)" ]
+  [ -z "$(ls "$XDG_RUNTIME_DIR" | grep ai-ask-env)" ]
 }
 
 @test "popup: with no question it is a chat until /quit" {

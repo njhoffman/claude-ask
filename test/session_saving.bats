@@ -5,7 +5,7 @@ load test_helper
 
 setup() {
   common_setup
-  source_claude_ask
+  source_ai_ask
 }
 
 @test "saves parsed session named after the question" {
@@ -151,7 +151,7 @@ real_turns() {
 
 @test "a resumed conversation: each turn has what it added, the total is claude's last" {
   real_turns
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'first\nsecond\nthird\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'first\nsecond\nthird\n')
   [ "$status" -eq 0 ]
   local f="$SESSION_DIR/first.json"
   [ "$(jq -c '[.turns[].usage.output_tokens]' "$f")" = "[221,6,3]" ]
@@ -168,7 +168,7 @@ real_turns() {
 
 @test "the bar shows each turn's own numbers and the real total" {
   real_turns
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'first\nsecond\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'first\nsecond\n')
   local clean
   clean=$(printf '%s' "$output" | strip_ansi)
   local finals
@@ -199,7 +199,7 @@ real_turns() {
   turn_fixture "$TEST_TEMP_DIR" 2 3 20 0.1 200 3 20
   export CLAUDE_STUB_LOG="$TEST_TEMP_DIR/calls"
   export CLAUDE_STUB_FIXTURES="$TEST_TEMP_DIR/turn1.jsonl $TEST_TEMP_DIR/turn2.jsonl"
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'first\nsecond\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'first\nsecond\n')
   local f="$SESSION_DIR/first.json"
   [ "$(jq -c '[.turns[].usage.output_tokens]' "$f")" = "[500,20]" ]
   [ "$(jq -c '[.turns[].cost_usd]' "$f")" = "[0.5,0.1]" ]
@@ -213,7 +213,7 @@ real_turns() {
     {type: "result", is_error: false, session_id: "s", result: "b", total_cost_usd: 0.4, duration_ms: 1, usage: {input_tokens: 2, output_tokens: 7}}' > "$TEST_TEMP_DIR/turn2.jsonl"
   export CLAUDE_STUB_LOG="$TEST_TEMP_DIR/calls"
   export CLAUDE_STUB_FIXTURES="$TEST_TEMP_DIR/turn1.jsonl $TEST_TEMP_DIR/turn2.jsonl"
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'first\nsecond\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'first\nsecond\n')
   local f="$SESSION_DIR/first.json"
   [ "$(jq -c '[.turns[].usage.output_tokens]' "$f")" = "[50,7]" ]
   [ "$(jq -c '.usage.output_tokens' "$f")" = "57" ]
@@ -243,7 +243,7 @@ real_turns() {
     {type: "result", is_error: true, session_id: "s", result: "broke", duration_ms: 1}' > "$TEST_TEMP_DIR/turn2.jsonl"
   export CLAUDE_STUB_LOG="$TEST_TEMP_DIR/calls"
   export CLAUDE_STUB_FIXTURES="$TEST_TEMP_DIR/turn1.jsonl $TEST_TEMP_DIR/turn2.jsonl"
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'first\nsecond\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'first\nsecond\n')
   [ "$(jq -c '.cost_usd' "$SESSION_DIR/first.json")" = "0.25" ]
   [ "$(jq -c '.usage.output_tokens' "$SESSION_DIR/first.json")" = "221" ]
 }

@@ -5,10 +5,10 @@ load test_helper
 
 # The demo is run once for the whole file; each test checks its output
 setup_file() {
-  export CLAUDE_ASK_DEMO_DELAY=0 CLAUDE_ASK_FORCE_TTY=1
+  export AI_ASK_DEMO_DELAY=0 AI_ASK_FORCE_TTY=1
   export XDG_RUNTIME_DIR="$BATS_FILE_TMPDIR"
   local status=0
-  "$BATS_TEST_DIRNAME/../bin/claude-ask" --demo-output --no-pager \
+  "$BATS_TEST_DIRNAME/../bin/ai-ask" --demo-output --no-pager \
     > "$BATS_FILE_TMPDIR/demo.out" 2>&1 || status=$?
   echo "$status" > "$BATS_FILE_TMPDIR/demo.status"
 }

@@ -7,7 +7,7 @@ load test_helper
 
 setup() {
   common_setup
-  FILE="$XDG_CACHE_HOME/claude-ask/models.tsv"
+  FILE="$XDG_CACHE_HOME/ai-ask/models.tsv"
   export CLAUDE_STUB_MODELS='[
     {"value":"default","displayName":"Default (recommended)","description":"Opus 9 · Best"},
     {"value":"opus","displayName":"Opus 9","description":"It'"'"'s for: hard work"},
@@ -45,7 +45,7 @@ zeta[1m]       Ze [31mta 2            Tab here" ]
 
 @test "--refresh that cannot save says so" {
   mkdir -p "$XDG_CACHE_HOME"
-  echo file > "$XDG_CACHE_HOME/claude-ask"
+  echo file > "$XDG_CACHE_HOME/ai-ask"
   run "$SCRIPT_PATH" --refresh
   [ "$status" -eq 1 ]
   [[ "$output" == *"could not save the models in $FILE"* ]]
@@ -57,7 +57,7 @@ zeta[1m]       Ze [31mta 2            Tab here" ]
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" == "opus "*"Claude Opus" ]]
   [ "${#lines[@]}" -eq 4 ]
-  [[ "$stderr" == *"claude-ask --refresh gets all"* ]]
+  [[ "$stderr" == *"ai-ask --refresh gets all"* ]]
   refresh
   for form in --model --model= -m; do
     run --separate-stderr "$SCRIPT_PATH" "$form"
@@ -84,10 +84,10 @@ zeta[1m]       Ze [31mta 2            Tab here" ]
   [ "$("$SCRIPT_PATH" --help; "$SCRIPT_PATH" --manpage; "$SCRIPT_PATH" --completions zsh)" = "$before" ]
   run "$SCRIPT_PATH" --help claude-opus-8
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "claude-ask claude-opus-8 - Opus 8" ]
+  [ "${lines[0]}" = "ai-ask claude-opus-8 - Opus 8" ]
   [[ "$output" == *"--model=claude-opus-8"* ]]
   run "$SCRIPT_PATH" --help opus
-  [ "${lines[0]}" = "claude-ask opus - Opus 9: It's for: hard work" ]
+  [ "${lines[0]}" = "ai-ask opus - Opus 9: It's for: hard work" ]
   # An alias claude no longer lists keeps its page
   run "$SCRIPT_PATH" --help haiku
   [ "$status" -eq 0 ]
@@ -95,7 +95,7 @@ zeta[1m]       Ze [31mta 2            Tab here" ]
 
 @test "chat: Tab after /model offers the saved models" {
   refresh
-  source_claude_ask
+  source_ai_ask
   chat_complete "/model " 7
   [ "${COMPLETE_LIST[*]}" = "default opus claude-opus-8 zeta[1m]" ]
 }
@@ -103,7 +103,7 @@ zeta[1m]       Ze [31mta 2            Tab here" ]
 @test "bash: --model and --model= complete the saved models, else the aliases" {
   local list
   eval "$("$SCRIPT_PATH" --completions bash)"
-  comp() { COMP_WORDS=(claude-ask "$@") COMP_CWORD=$#; COMPREPLY=(); _claude_ask; list="${COMPREPLY[*]}"; }
+  comp() { COMP_WORDS=(ai-ask "$@") COMP_CWORD=$#; COMPREPLY=(); _ai_ask; list="${COMPREPLY[*]}"; }
   comp --model ""
   [ "$list" = "opus sonnet haiku fable" ]
   refresh
@@ -119,7 +119,7 @@ zeta[1m]       Ze [31mta 2            Tab here" ]
 
 @test "zsh: --model and --model= complete the saved models, described" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  "$SCRIPT_PATH" --completions zsh > "$TEST_TEMP_DIR/_claude-ask"
+  "$SCRIPT_PATH" --completions zsh > "$TEST_TEMP_DIR/_ai-ask"
   cat > "$TEST_TEMP_DIR/comp.zsh" << 'ZSH'
 zmodload zsh/zpty
 zpty z "HISTFILE= SHELL_HISTORY=off TERM=dumb COLUMNS=200 zsh -f -i"
@@ -127,14 +127,14 @@ send() { zpty -w z "$1" }
 send "PS1=; unset zle_bracketed_paste; stty cols 200 rows 60; autoload -Uz compinit; compinit -D -u; LISTMAX=1000"
 send "zstyle ':completion:*' verbose yes; source $1; print READY"
 zpty -r -m z x '*READY*READY*' 2>/dev/null
-zpty -w -n z "claude-ask $2"$'\t\t'
+zpty -w -n z "ai-ask $2"$'\t\t'
 repeat 30; do sleep 0.1; while zpty -r -t z x; do print -rn -- "$x"; done; done
 zpty -d z
 ZSH
   refresh
   local form
   for form in "--model " "--model="; do
-    run timeout 20 zsh -f "$TEST_TEMP_DIR/comp.zsh" "$TEST_TEMP_DIR/_claude-ask" "$form"
+    run timeout 20 zsh -f "$TEST_TEMP_DIR/comp.zsh" "$TEST_TEMP_DIR/_ai-ask" "$form"
     [[ "$output" == *"claude-opus-8"*"Opus 8"* ]]
     [[ "$output" == *"opus"*"Opus 9: It's for: hard work"* ]]
     [[ "$output" != *"Claude Haiku"* ]]
@@ -147,7 +147,7 @@ ZSH
   refresh
   local form
   for form in "--model " "--model="; do
-    run fish --no-config -c 'source $argv[1]; complete -C "claude-ask $argv[2]"' "$TEST_TEMP_DIR/c.fish" "$form"
+    run fish --no-config -c 'source $argv[1]; complete -C "ai-ask $argv[2]"' "$TEST_TEMP_DIR/c.fish" "$form"
     [[ "$output" == *"claude-opus-8"$'\t'"Opus 8"* ]]
     [[ "$output" == *"opus"$'\t'"Opus 9: It's for: hard work"* ]]
     [[ "$output" != *"Claude Haiku"* ]]

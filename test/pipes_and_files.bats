@@ -36,7 +36,7 @@ asked() {
   [ "$status" -eq 1 ]
   [ ! -s "$CLAUDE_STUB_LOG" ]
   # The temp file it read into is gone
-  [ -z "$(ls "$XDG_RUNTIME_DIR" | grep claude-ask-input)" ]
+  [ -z "$(ls "$XDG_RUNTIME_DIR" | grep ai-ask-input)" ]
 }
 
 @test "a file on stdin follows the question too" {
@@ -94,7 +94,7 @@ asked() {
 
 # No stand-in for a terminal, and none on stdout or stderr
 plain() {
-  env -u CLAUDE_ASK_FORCE_TTY "$SCRIPT_PATH" "$@"
+  env -u AI_ASK_FORCE_TTY "$SCRIPT_PATH" "$@"
 }
 
 @test "stdout not a terminal: only the answer, with its newline" {
@@ -106,9 +106,9 @@ plain() {
 }
 
 @test "stdout not a terminal: the default pager is not used, a --pager is" {
-  export CLAUDE_ASK_PAGER="sed s/^/DEFAULT:/"
+  export AI_ASK_PAGER="sed s/^/DEFAULT:/"
   [ "$(plain "q" 2> /dev/null)" = "The capital of France is **Paris**." ]
-  run env -u CLAUDE_ASK_FORCE_TTY "$SCRIPT_PATH" --pager "sed s/^/CHOSEN:/" "q"
+  run env -u AI_ASK_FORCE_TTY "$SCRIPT_PATH" --pager "sed s/^/CHOSEN:/" "q"
   [[ "$output" == "CHOSEN:The capital"* ]]
 }
 
@@ -118,7 +118,7 @@ plain() {
   # The new answer only, not the last one replayed
   [ "$(plain -r "second" 2> /dev/null | grep -c capital)" -eq 1 ]
   export CLAUDE_STUB_FIXTURE="$FIXTURES_DIR/result_error.jsonl"
-  run --separate-stderr env -u CLAUDE_ASK_FORCE_TTY "$SCRIPT_PATH" "q"
+  run --separate-stderr env -u AI_ASK_FORCE_TTY "$SCRIPT_PATH" "q"
   [ "$status" -eq 1 ]
   [ -z "$output" ]
   [[ "$stderr" == *"Invalid API key"* ]]
@@ -134,7 +134,7 @@ plain() {
 }
 
 @test "stdout a file, stderr a terminal: the bar is on the terminal" {
-  run python3 "$PTY" -- bash -c "CLAUDE_ASK_FORCE_TTY= '$SCRIPT_PATH' q > '$TEST_TEMP_DIR/out'"
+  run python3 "$PTY" -- bash -c "AI_ASK_FORCE_TTY= '$SCRIPT_PATH' q > '$TEST_TEMP_DIR/out'"
   [ "$status" -eq 0 ]
   [[ "$output" == *"sonnet 4.5"* ]]
   [ "$(cat "$TEST_TEMP_DIR/out")" = "The capital of France is **Paris**." ]
@@ -142,7 +142,7 @@ plain() {
 
 @test "a reader that goes away ends the run, and it cleans up" {
   export CLAUDE_STUB_FIXTURE="$FIXTURES_DIR/full_session.jsonl"
-  run bash -c "env -u CLAUDE_ASK_FORCE_TTY '$SCRIPT_PATH' q 2> /dev/null | true"
+  run bash -c "env -u AI_ASK_FORCE_TTY '$SCRIPT_PATH' q 2> /dev/null | true"
   [ "$status" -eq 0 ]
   sleep 0.2
   [ -z "$(ls -A "$XDG_RUNTIME_DIR")" ]
@@ -163,7 +163,7 @@ plain() {
 @test "messages join with a blank line, events of one message do not" {
   export CLAUDE_STUB_FIXTURE="$FIXTURES_DIR/two_messages.jsonl"
   local want=$'Let me check that.\n\nThe answer is 42.'
-  [ "$(env -u CLAUDE_ASK_FORCE_TTY "$SCRIPT_PATH" "q" 2> /dev/null)" = "$want" ]
+  [ "$(env -u AI_ASK_FORCE_TTY "$SCRIPT_PATH" "q" 2> /dev/null)" = "$want" ]
   [ "$(jq -r .answer "$SESSION_DIR/q.json")" = "$want" ]
   [ "$(jq -r '.turns[0].answer' "$SESSION_DIR/q.json")" = "$want" ]
 }
@@ -201,7 +201,7 @@ plain() {
   grep -q 'evil ]0;title question' "$TEST_TEMP_DIR/out"
   plain --history > "$TEST_TEMP_DIR/out" 2> /dev/null
   ! grep -q $'\e' "$TEST_TEMP_DIR/out"
-  CLAUDE_ASK_CLIPBOARD="cat > '$TEST_TEMP_DIR/clip2'" plain -y --session "$name" > /dev/null 2>&1
+  AI_ASK_CLIPBOARD="cat > '$TEST_TEMP_DIR/clip2'" plain -y --session "$name" > /dev/null 2>&1
   ! grep -q $'\e' "$TEST_TEMP_DIR/clip2"
 }
 
@@ -231,9 +231,9 @@ plain() {
   export HOME="$TEST_TEMP_DIR/home"
   unset SESSION_DIR
   unset XDG_DATA_HOME
-  mkdir -p -m 755 "$HOME/.local/share/claude-ask/sessions"
+  mkdir -p -m 755 "$HOME/.local/share/ai-ask/sessions"
   run "$SCRIPT_PATH" --no-pager "q"
-  [ "$(stat -c %a "$HOME/.local/share/claude-ask/sessions")" = 700 ]
+  [ "$(stat -c %a "$HOME/.local/share/ai-ask/sessions")" = 700 ]
 }
 
 @test "claude's tools keep the user's umask" {
@@ -244,7 +244,7 @@ cat "$FIXTURES_DIR/full_session.jsonl"
 STUB
   chmod +x "$TEST_TEMP_DIR/umask-claude"
   umask 022
-  CLAUDE_ASK_BIN="$TEST_TEMP_DIR/umask-claude" run "$SCRIPT_PATH" --no-pager "q"
+  AI_ASK_BIN="$TEST_TEMP_DIR/umask-claude" run "$SCRIPT_PATH" --no-pager "q"
   [ "$(cat "$TEST_TEMP_DIR/seen-umask")" = "0022" ]
 }
 
@@ -325,7 +325,7 @@ STUB
 
 @test "a run with a background subagent: all the answer, once, and success" {
   export CLAUDE_STUB_FIXTURE="$FIXTURES_DIR/subagent.jsonl"
-  run --separate-stderr env -u CLAUDE_ASK_FORCE_TTY "$SCRIPT_PATH" "q"
+  run --separate-stderr env -u AI_ASK_FORCE_TTY "$SCRIPT_PATH" "q"
   [ "$status" -eq 0 ]
   [[ "$output" != *"SUBAGENT TEXT"* ]]
   [ "$(grep -c 'still running' <<< "$output")" -eq 1 ]
@@ -404,7 +404,7 @@ STUB
   chmod +x "$TEST_TEMP_DIR/pager"
   export CLAUDE_STUB_FIXTURE="$TEST_TEMP_DIR/f"
   delta_fixture $'| a |\n|---|\n\nPlain.\n\n| b |\n|---|\n' > "$CLAUDE_STUB_FIXTURE"
-  run env -u CLAUDE_ASK_FORCE_TTY "$SCRIPT_PATH" --pager "$TEST_TEMP_DIR/pager" "q"
+  run env -u AI_ASK_FORCE_TTY "$SCRIPT_PATH" --pager "$TEST_TEMP_DIR/pager" "q"
   [ "$status" -eq 0 ]
   [ "$(cat "$TEST_TEMP_DIR/pager-input")" = $'\n| a |\n|---|\n===\nPlain.\n===\n\n| b |\n|---|\n===' ]
   # One blank line between blocks and none at either end
@@ -420,12 +420,12 @@ echo run >> "$TEST_TEMP_DIR/pager-runs"
 printf '%s\n' "\$input"
 STUB
   chmod +x "$TEST_TEMP_DIR/pager"
-  unset CLAUDE_ASK_RENDER_EVERY
+  unset AI_ASK_RENDER_EVERY
   local texts=() i
   for i in {1..40}; do texts+=($'Paragraph '"$i"$'.\n\n'); done
   export CLAUDE_STUB_FIXTURE="$TEST_TEMP_DIR/f"
   delta_fixture "${texts[@]}" > "$CLAUDE_STUB_FIXTURE"
-  run env -u CLAUDE_ASK_FORCE_TTY "$SCRIPT_PATH" --pager "$TEST_TEMP_DIR/pager" "q"
+  run env -u AI_ASK_FORCE_TTY "$SCRIPT_PATH" --pager "$TEST_TEMP_DIR/pager" "q"
   [ "$status" -eq 0 ]
   [ "$(wc -l < "$TEST_TEMP_DIR/pager-runs")" -lt 12 ]
   for i in {1..40}; do [[ "$output" == *"Paragraph $i."* ]]; done
@@ -434,7 +434,7 @@ STUB
 
 @test "with time between them, blocks still show one at a time" {
   counting_pager
-  export CLAUDE_ASK_RENDER_EVERY=100 CLAUDE_STUB_DELAY=0.3
+  export AI_ASK_RENDER_EVERY=100 CLAUDE_STUB_DELAY=0.3
   export CLAUDE_STUB_FIXTURE="$TEST_TEMP_DIR/f"
   delta_fixture $'One.\n\n' $'Two.\n\n' $'Three.\n\n' > "$CLAUDE_STUB_FIXTURE"
   run "$SCRIPT_PATH" --pager "$TEST_TEMP_DIR/pager" "q"
@@ -443,7 +443,7 @@ STUB
 
 @test "a tool call shows what is waiting, however soon" {
   counting_pager
-  export CLAUDE_ASK_RENDER_EVERY=100000 CLAUDE_STUB_FIXTURE="$TEST_TEMP_DIR/f"
+  export AI_ASK_RENDER_EVERY=100000 CLAUDE_STUB_FIXTURE="$TEST_TEMP_DIR/f"
   {
     printf '%s\n' '{"type":"system","subtype":"init","session_id":"s","model":"claude-opus-5-5"}'
     printf '%s\n' '{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}'
@@ -526,19 +526,19 @@ results_fixture() {
 
 @test "a dumb terminal: no cursor moves, the answer and the final bar" {
   export CLAUDE_STUB_FIXTURE="$FIXTURES_DIR/full_session.jsonl"
-  TERM=dumb CLAUDE_ASK_FORCE_TTY= run python3 "$PTY" 'sleep:1.2' -- "$SCRIPT_PATH" --no-pager q
+  TERM=dumb AI_ASK_FORCE_TTY= run python3 "$PTY" 'sleep:1.2' -- "$SCRIPT_PATH" --no-pager q
   [[ "$output" != *$'\e'* ]]
   [[ "$output" == *"The capital of France"* ]]
   [[ "$output" == *"sonnet 4.5"* ]]
   [ "$(grep -c 'sonnet 4.5' <<< "$output")" -eq 1 ]
   # Nor from a terminal with no TERM at all
-  CLAUDE_ASK_FORCE_TTY= run env -u TERM python3 "$PTY" 'sleep:1.2' -- "$SCRIPT_PATH" --no-pager r
+  AI_ASK_FORCE_TTY= run env -u TERM python3 "$PTY" 'sleep:1.2' -- "$SCRIPT_PATH" --no-pager r
   [[ "$output" != *$'\e[J'* ]]
 }
 
 @test "a dumb terminal: Ctrl-C stops an answer cleanly" {
   export CLAUDE_STUB_DELAY=0.4
-  TERM=dumb CLAUDE_ASK_FORCE_TTY= run python3 "$PTY" 'expect:> ' 'send:q\r' 'sleep:0.7' 'send:\x03' 'expect:(interrupted)' 'expect:> ' 'send:exit\r' -- "$SCRIPT_PATH" --no-pager
+  TERM=dumb AI_ASK_FORCE_TTY= run python3 "$PTY" 'expect:> ' 'send:q\r' 'sleep:0.7' 'send:\x03' 'expect:(interrupted)' 'expect:> ' 'send:exit\r' -- "$SCRIPT_PATH" --no-pager
   [[ "$output" != *$'\e[J'* ]]
   [[ "$output" != *$'\eD'* ]]
 }
@@ -550,7 +550,7 @@ printf 'LC_ALL=[%s] LANG=[%s] LC_NUMERIC=[%s] set=[%s]\n' "\${LC_ALL-}" "\${LANG
 cat "$FIXTURES_DIR/full_session.jsonl"
 STUB
   chmod +x "$TEST_TEMP_DIR/lc"
-  export CLAUDE_ASK_BIN="$TEST_TEMP_DIR/lc"
+  export AI_ASK_BIN="$TEST_TEMP_DIR/lc"
   run env LC_ALL=de_DE.UTF-8 LANG=en_US.UTF-8 LC_NUMERIC=de_DE.UTF-8 "$SCRIPT_PATH" --no-pager "q1"
   [ "$(cat "$TEST_TEMP_DIR/seen")" = "LC_ALL=[de_DE.UTF-8] LANG=[en_US.UTF-8] LC_NUMERIC=[de_DE.UTF-8] set=[y]" ]
   # What was not set stays not set
@@ -564,7 +564,7 @@ STUB
   export PATH="$STUB_DIR:$PATH" TMUX="/tmp/fake,1,0" CLAUDE_STUB_TMUX_LOG="$TEST_TEMP_DIR/tmux-calls"
   run env -u LC_NUMERIC LC_ALL=de_DE.UTF-8 "$SCRIPT_PATH" --split "q"
   local envfile
-  envfile=$(grep -o "_CLAUDE_ASK_ENV_FILE=[^' ]*" "$CLAUDE_STUB_TMUX_LOG" | cut -d= -f2)
+  envfile=$(grep -o "_AI_ASK_ENV_FILE=[^' ]*" "$CLAUDE_STUB_TMUX_LOG" | cut -d= -f2)
   grep -q '^export LC_ALL=de_DE.UTF-8$' "$envfile"
   ! grep -q '^export LC_NUMERIC=' "$envfile"
 }

@@ -15,7 +15,7 @@ setup() {
 
 # chat LINES...: run the script as a chat fed these lines on stdin
 chat() {
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "${CHAT_ARGS[@]}" < <(printf '%s\n' "$@")
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "${CHAT_ARGS[@]}" < <(printf '%s\n' "$@")
 }
 
 # args_after FLAG: the argument claude got after FLAG (one per line in
@@ -64,17 +64,17 @@ args_after() {
   [[ "$output" == *"--model requires an argument"* ]]
 }
 
-@test "CLAUDE_ASK_EFFORT and CLAUDE_ASK_MODEL are the defaults; -e and -m win" {
-  CLAUDE_ASK_EFFORT=low CLAUDE_ASK_MODEL=haiku run "$SCRIPT_PATH" --no-pager "question"
+@test "AI_ASK_EFFORT and AI_ASK_MODEL are the defaults; -e and -m win" {
+  AI_ASK_EFFORT=low AI_ASK_MODEL=haiku run "$SCRIPT_PATH" --no-pager "question"
   [ "$(args_after --effort)" = "low" ]
   [ "$(args_after --model)" = "haiku" ]
-  CLAUDE_ASK_EFFORT=low CLAUDE_ASK_MODEL=haiku run "$SCRIPT_PATH" --no-pager -e max -m opus "question"
+  AI_ASK_EFFORT=low AI_ASK_MODEL=haiku run "$SCRIPT_PATH" --no-pager -e max -m opus "question"
   [ "$(args_after --effort)" = "max" ]
   [ "$(args_after --model)" = "opus" ]
 }
 
-@test "a bad CLAUDE_ASK_EFFORT is an error" {
-  CLAUDE_ASK_EFFORT=huge run "$SCRIPT_PATH" --no-pager "question"
+@test "a bad AI_ASK_EFFORT is an error" {
+  AI_ASK_EFFORT=huge run "$SCRIPT_PATH" --no-pager "question"
   [ "$status" -eq 1 ]
   [[ "$output" == *"effort must be one of"* ]]
 }
@@ -83,7 +83,7 @@ args_after() {
 # Status bar
 # ---------------------------------------------------------------------------
 @test "model_label adds the effort after the model" {
-  source_claude_ask
+  source_ai_ask
   local label
   model_label label "opus 5.5" "high"
   [ "$(printf '%s' "$label" | strip_ansi)" = "opus 5.5 · high" ]
@@ -121,7 +121,7 @@ transcript() {
 }
 
 @test "each effort level has its own color, from gray to red" {
-  source_claude_ask
+  source_ai_ask
   local level label want
   while read -r level want; do
     model_label label "opus 5.5" "$level"
@@ -136,11 +136,11 @@ max 230;40;60"
 @test "the effort levels' colors differ with 256 colors, and NO_COLOR has none" {
   local level label
   for level in low medium high xhigh max; do
-    label=$(CLAUDE_ASK_COLORS=256; source_claude_ask; model_label l m "$level"; printf '%s' "${l% *}")
+    label=$(AI_ASK_COLORS=256; source_ai_ask; model_label l m "$level"; printf '%s' "${l% *}")
     printf '%s\n' "$label"
   done > "$TEST_TEMP_DIR/labels"
   [ "$(sort -u "$TEST_TEMP_DIR/labels" | wc -l)" -eq 5 ]
-  label=$(NO_COLOR=1; source_claude_ask; model_label l m max; printf '%s' "$l")
+  label=$(NO_COLOR=1; source_ai_ask; model_label l m max; printf '%s' "$l")
   [ "$label" = "m · max" ]
 }
 
@@ -176,7 +176,7 @@ last_bar() {
 }
 
 @test "the effort claude used is shown until the effort or model is changed" {
-  source_claude_ask
+  source_ai_ask
   EFFORT_USED=medium EFFORT_USED_FOR="/" EFFORT="" MODEL=""
   shown_effort shown
   [ "$shown" = medium ]
@@ -245,19 +245,19 @@ saved_session() {
   [ "$(args_after --model)" = "opus" ]
 }
 
-@test "-r keeps the session's effort over CLAUDE_ASK_EFFORT; -e wins over both" {
+@test "-r keeps the session's effort over AI_ASK_EFFORT; -e wins over both" {
   saved_session saved high opus
-  CLAUDE_ASK_EFFORT=low run "$SCRIPT_PATH" --no-pager -r "follow up" < /dev/null
+  AI_ASK_EFFORT=low run "$SCRIPT_PATH" --no-pager -r "follow up" < /dev/null
   [ "$status" -eq 0 ]
   [ "$(args_after --effort)" = "high" ]
-  CLAUDE_ASK_EFFORT=low run "$SCRIPT_PATH" --no-pager -r -e max "follow up" < /dev/null
+  AI_ASK_EFFORT=low run "$SCRIPT_PATH" --no-pager -r -e max "follow up" < /dev/null
   [ "$status" -eq 0 ]
   [ "$(args_after --effort)" = "max" ]
 }
 
-@test "-r uses CLAUDE_ASK_EFFORT when the session has no effort" {
+@test "-r uses AI_ASK_EFFORT when the session has no effort" {
   saved_session saved "" opus
-  CLAUDE_ASK_EFFORT=low run "$SCRIPT_PATH" --no-pager -r "follow up" < /dev/null
+  AI_ASK_EFFORT=low run "$SCRIPT_PATH" --no-pager -r "follow up" < /dev/null
   [ "$status" -eq 0 ]
   [ "$(args_after --effort)" = "low" ]
 }
@@ -384,7 +384,7 @@ saved_session() {
 @test "chat: commands go to the history file" {
   CHAT_ARGS=()
   chat "/effort high" "q"
-  grep -qx "/effort high" "$XDG_STATE_HOME/claude-ask/history"
+  grep -qx "/effort high" "$XDG_STATE_HOME/ai-ask/history"
 }
 
 # ---------------------------------------------------------------------------

@@ -55,7 +55,7 @@ entry() {
 }
 
 @test "each turn of a chat gets its own line and its own numbers" {
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'one\n/effort max\ntwo\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf 'one\n/effort max\ntwo\n')
   [ "$(jq -c .effort "$LOG" | paste -sd ' ')" = 'null "max"' ]
   # The stub reports the same running cost twice: the second added nothing
   [ "$(jq -c .cost_usd "$LOG" | paste -sd ' ')" = '0.012345 0' ]
@@ -174,5 +174,5 @@ Requests          Model           Effort    Input   Output      Took       Cost
   export XDG_DATA_HOME="$TEST_TEMP_DIR/data"
   run env -u SESSION_DIR "$SCRIPT_PATH" --no-pager "q"
   [ "$status" -eq 0 ]
-  [ -s "$XDG_DATA_HOME/claude-ask/usage.jsonl" ]
+  [ -s "$XDG_DATA_HOME/ai-ask/usage.jsonl" ]
 }

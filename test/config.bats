@@ -7,7 +7,7 @@ load test_helper
 
 setup() {
   common_setup
-  CONFIG="$XDG_CONFIG_HOME/claude-ask/config"
+  CONFIG="$XDG_CONFIG_HOME/ai-ask/config"
   export CLAUDE_STUB_ARGS="$TEST_TEMP_DIR/args"
 }
 
@@ -17,7 +17,7 @@ ask() { run --separate-stderr "$SCRIPT_PATH" --no-pager "$@"; }
 passed() { grep -xA1 -- "$1" "$CLAUDE_STUB_ARGS" | tail -n +2; }
 
 @test "the first question writes the file, with every setting, and it reads back clean" {
-  rm -r "$XDG_CONFIG_HOME/claude-ask"
+  rm -r "$XDG_CONFIG_HOME/ai-ask"
   ask "q"
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"wrote the default settings to $CONFIG"* ]]
@@ -37,7 +37,7 @@ passed() { grep -xA1 -- "$1" "$CLAUDE_STUB_ARGS" | tail -n +2; }
 }
 
 @test "without a file the settings are the same as with the one it writes" {
-  source_claude_ask
+  source_ai_ask
   local key
   local -A before=()
   for key in "${!CONF[@]}"; do before[$key]="${CONF[$key]}"; done
@@ -52,7 +52,7 @@ passed() { grep -xA1 -- "$1" "$CLAUDE_STUB_ARGS" | tail -n +2; }
 }
 
 @test "what asks nothing writes no file" {
-  rm -r "$XDG_CONFIG_HOME/claude-ask"
+  rm -r "$XDG_CONFIG_HOME/ai-ask"
   local arg
   for arg in --help --version --manpage "--completions=bash" --history --usage; do
     run "$SCRIPT_PATH" "$arg"
@@ -61,8 +61,8 @@ passed() { grep -xA1 -- "$1" "$CLAUDE_STUB_ARGS" | tail -n +2; }
 }
 
 @test "a directory that cannot be written is no reason to stop" {
-  rm -r "$XDG_CONFIG_HOME/claude-ask"
-  echo file > "$XDG_CONFIG_HOME/claude-ask"
+  rm -r "$XDG_CONFIG_HOME/ai-ask"
+  echo file > "$XDG_CONFIG_HOME/ai-ask"
   ask "q"
   [ "$status" -eq 0 ]
 }
@@ -79,10 +79,10 @@ passed() { grep -xA1 -- "$1" "$CLAUDE_STUB_ARGS" | tail -n +2; }
 
 @test "a switch wins over the environment, and that over the file" {
   config model_claude=sonnet effort_claude=high full=yes
-  CLAUDE_ASK_MODEL=opus CLAUDE_ASK_EFFORT=max CLAUDE_ASK_FULL=0 ask "q"
+  AI_ASK_MODEL=opus AI_ASK_EFFORT=max AI_ASK_FULL=0 ask "q"
   [ "$(passed --model) $(passed --effort)" = "opus max" ]
   grep -q disableAllHooks "$CLAUDE_STUB_ARGS"
-  CLAUDE_ASK_MODEL=opus CLAUDE_ASK_EFFORT=max ask -m haiku -e low "q"
+  AI_ASK_MODEL=opus AI_ASK_EFFORT=max ask -m haiku -e low "q"
   [ "$(passed --model) $(passed --effort)" = "haiku low" ]
 }
 
@@ -130,14 +130,14 @@ passed() { grep -xA1 -- "$1" "$CLAUDE_STUB_ARGS" | tail -n +2; }
 
 @test "pager=none, stream, usage_limit and session_dir" {
   config "session_dir=$TEST_TEMP_DIR/elsewhere" usage_limit=1 pager=none stream=no
-  unset SESSION_DIR CLAUDE_ASK_PAGER
+  unset SESSION_DIR AI_ASK_PAGER
   ask "q"
   [ -e "$TEST_TEMP_DIR/elsewhere/q.json" ]
   "$SCRIPT_PATH" "q2" > /dev/null
   [ "$("$SCRIPT_PATH" --usage | sed '/^$/,$d' | wc -l)" -eq 2 ]
   # The completions look there too
   eval "$("$SCRIPT_PATH" --completions bash)"
-  [ "$(_claude_ask_sessions | LC_ALL=C sort | paste -sd' ')" = "q q2" ]
+  [ "$(_ai_ask_sessions | LC_ALL=C sort | paste -sd' ')" = "q q2" ]
 }
 
 @test "a question longer than one argument can be is saved" {

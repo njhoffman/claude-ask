@@ -5,7 +5,7 @@ load test_helper
 
 setup() {
   common_setup
-  source_claude_ask
+  source_ai_ask
 }
 
 

@@ -112,24 +112,24 @@ load test_helper
 @test "--version prints the VERSION file" {
   run "$SCRIPT_PATH" --version
   [ "$status" -eq 0 ]
-  [ "$output" = "claude-ask $(cat "$SCRIPT_DIR/VERSION")" ]
+  [ "$output" = "ai-ask $(cat "$SCRIPT_DIR/VERSION")" ]
 }
 
 @test "--version works through a symlink" {
-  ln -s "$SCRIPT_PATH" "$TEST_TEMP_DIR/claude-ask"
-  run "$TEST_TEMP_DIR/claude-ask" --version
-  [ "$output" = "claude-ask $(cat "$SCRIPT_DIR/VERSION")" ]
+  ln -s "$SCRIPT_PATH" "$TEST_TEMP_DIR/ai-ask"
+  run "$TEST_TEMP_DIR/ai-ask" --version
+  [ "$output" = "ai-ask $(cat "$SCRIPT_DIR/VERSION")" ]
 }
 
 @test "default pager that is not installed falls back to plain text" {
-  export CLAUDE_ASK_PAGER="claude-ask-no-such-pager --pager less"
+  export AI_ASK_PAGER="ai-ask-no-such-pager --pager less"
   run "$SCRIPT_PATH" "test"
   [ "$status" -eq 0 ]
   [[ "$output" == *"The capital of France is **Paris**."* ]]
 }
 
-@test "CLAUDE_ASK_PAGER sets the default pager" {
-  export CLAUDE_ASK_PAGER="sed 's/^/>> /'"
+@test "AI_ASK_PAGER sets the default pager" {
+  export AI_ASK_PAGER="sed 's/^/>> /'"
   run "$SCRIPT_PATH" "test"
   [ "$status" -eq 0 ]
   [[ "$output" == *">> The capital of France"* ]]
@@ -150,8 +150,11 @@ load test_helper
 
 @test "the default nvcat pager renders the answer" {
   command -v nvcat > /dev/null || skip "nvcat not installed"
-  unset CLAUDE_ASK_PAGER
+  unset AI_ASK_PAGER
   export COLUMNS=80
+  # Its Markdown rendering is a Neovim plugin
+  mkdir -p "$XDG_DATA_HOME"
+  ln -s "$HOME/.local/share/nvim" "$XDG_DATA_HOME/nvim"
   run "$SCRIPT_PATH" "test"
   [ "$status" -eq 0 ]
   output_clean=$(echo "$output" | strip_ansi)
@@ -185,9 +188,9 @@ load test_helper
 # Errors from claude
 # ---------------------------------------------------------------------------
 @test "reports a missing claude command" {
-  export CLAUDE_ASK_BIN="claude-ask-no-such-command"
+  export AI_ASK_BIN="ai-ask-no-such-command"
   run -127 "$SCRIPT_PATH" --no-pager "test"
-  [[ "$output" == *"required command not found: claude-ask-no-such-command"* ]]
+  [[ "$output" == *"required command not found: ai-ask-no-such-command"* ]]
 }
 
 @test "reports claude's exit status and stderr" {
@@ -205,7 +208,7 @@ load test_helper
   export CLAUDE_STUB_FIXTURE="$FIXTURES_DIR/result_error.jsonl"
   run "$SCRIPT_PATH" --no-pager "test"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"claude-ask: Invalid API key"* ]]
+  [[ "$output" == *"ai-ask: Invalid API key"* ]]
   [ "$(jq -r '.is_error' "$SESSION_DIR/test.json")" = "true" ]
 }
 
@@ -251,7 +254,7 @@ JSON
 
   # Override SESSION_DIR by exporting it
   export SESSION_DIR="$session_dir"
-  source_claude_ask
+  source_ai_ask
   run show_history "$session_dir"
   [ "$status" -eq 0 ]
   [[ "$output" == *"test-session"* ]]
@@ -284,7 +287,7 @@ JSON
 @test "--debug-log uses the default file and keeps the question" {
   run "$SCRIPT_PATH" --no-pager --debug-log "What is 2+2?"
   [ "$status" -eq 0 ]
-  grep -q "args parsed" "$XDG_STATE_HOME/claude-ask/debug.log"
+  grep -q "args parsed" "$XDG_STATE_HOME/ai-ask/debug.log"
   [ -f "$SESSION_DIR/what-is-2-2.json" ]
 }
 
@@ -296,7 +299,7 @@ JSON
 
 @test "the script finds bash on PATH and stops below bash 5" {
   [ "$(head -1 "$SCRIPT_PATH")" = "#!/usr/bin/env bash" ]
-  source_claude_ask
+  source_ai_ask
   run require_bash 5
   [ "$status" -eq 0 ]
   run require_bash 3
@@ -313,17 +316,17 @@ JSON
 
 @test "--version: the script and VERSION agree, and a copy of the script knows" {
   run "$SCRIPT_PATH" --version
-  [ "$output" = "claude-ask $(cat "$SCRIPT_DIR/VERSION")" ]
+  [ "$output" = "ai-ask $(cat "$SCRIPT_DIR/VERSION")" ]
   mkdir "$TEST_TEMP_DIR/alone"
-  cp "$SCRIPT_PATH" "$TEST_TEMP_DIR/alone/claude-ask"
-  run "$TEST_TEMP_DIR/alone/claude-ask" --version
-  [ "$output" = "claude-ask $(cat "$SCRIPT_DIR/VERSION")" ]
+  cp "$SCRIPT_PATH" "$TEST_TEMP_DIR/alone/ai-ask"
+  run "$TEST_TEMP_DIR/alone/ai-ask" --version
+  [ "$output" = "ai-ask $(cat "$SCRIPT_DIR/VERSION")" ]
 }
 
 @test "no controlling terminal: nothing about /dev/tty on stderr" {
   # stdout and stderr to files, in a new session with no terminal
-  unset CLAUDE_ASK_COLUMNS COLUMNS
-  setsid -w env -u CLAUDE_ASK_FORCE_TTY "$SCRIPT_PATH" --pager cat "q" > "$TEST_TEMP_DIR/out" 2> "$TEST_TEMP_DIR/err"
+  unset AI_ASK_COLUMNS COLUMNS
+  setsid -w env -u AI_ASK_FORCE_TTY "$SCRIPT_PATH" --pager cat "q" > "$TEST_TEMP_DIR/out" 2> "$TEST_TEMP_DIR/err"
   [ ! -s "$TEST_TEMP_DIR/err" ]
   grep -q 'capital of France' "$TEST_TEMP_DIR/out"
 }

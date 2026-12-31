@@ -14,7 +14,7 @@ setup() {
 
 ask() { run --separate-stderr "$SCRIPT_PATH" --no-pager "$@"; }
 groq() { ask -p groq "$@"; }
-chat() { CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "$@" < <(printf '%s\n' "${LINES_IN[@]}"); }
+chat() { AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "$@" < <(printf '%s\n' "${LINES_IN[@]}"); }
 
 @test "an answer: the text, the bar, the request, and claude is not run" {
   groq "Is 7 prime?"
@@ -64,7 +64,7 @@ chat() { CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "$@" < <(p
   groq "q"
   groq "q"
   [ "$(wc -l < "$LOG/lists")" -eq 1 ]
-  touch -d '40 days ago' "$XDG_CACHE_HOME/claude-ask/models-groq.tsv"
+  touch -d '40 days ago' "$XDG_CACHE_HOME/ai-ask/models-groq.tsv"
   groq "q"
   [ "$(wc -l < "$LOG/lists")" -eq 2 ]
 }
@@ -139,8 +139,8 @@ chat() { CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "$@" < <(p
 }
 
 @test "model and effort: the file's groq settings, never claude's variables" {
-  printf '%s\n' provider=groq model_groq=openai/gpt-oss-20b effort_groq=high > "$XDG_CONFIG_HOME/claude-ask/config"
-  CLAUDE_ASK_MODEL=opus CLAUDE_ASK_EFFORT=max ask "q"
+  printf '%s\n' provider=groq model_groq=openai/gpt-oss-20b effort_groq=high > "$XDG_CONFIG_HOME/ai-ask/config"
+  AI_ASK_MODEL=opus AI_ASK_EFFORT=max ask "q"
   jq -e '.model == "openai/gpt-oss-20b" and .reasoning_effort == "high"' "$LOG/1.json"
   ask -m qwen/qwen3.8-27b -e default "q"
   jq -e '.model == "qwen/qwen3.8-27b" and .reasoning_format == "parsed" and (has("reasoning_effort") | not)' "$LOG/2.json"
@@ -149,10 +149,10 @@ chat() { CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "$@" < <(p
   [ "$(wc -l < "$CLAUDE_STUB_LOG")" -eq 1 ]
 }
 
-@test "CLAUDE_ASK_PROVIDER is the default, and a bad provider is an error" {
-  CLAUDE_ASK_PROVIDER=groq ask "q"
+@test "AI_ASK_PROVIDER is the default, and a bad provider is an error" {
+  AI_ASK_PROVIDER=groq ask "q"
   [ -e "$LOG/1.json" ]
-  CLAUDE_ASK_PROVIDER=nope ask "q"
+  AI_ASK_PROVIDER=nope ask "q"
   [ "$status" -eq 1 ]
   ask --provider=nope "q"
   [ "$status" -eq 1 ]
@@ -217,15 +217,15 @@ chat() { CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "$@" < <(p
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 2 ]
   [[ "${lines[1]}" == "openai/gpt-oss-120b  GPT OSS 120B  131k context, \$0.33 in and \$0.71 out per million tokens" ]]
-  [ ! -e "$XDG_CACHE_HOME/claude-ask/models.tsv" ]
+  [ ! -e "$XDG_CACHE_HOME/ai-ask/models.tsv" ]
   run "$SCRIPT_PATH" --help openai/gpt-oss-120b
-  [[ "$output" == *"claude-ask -p groq -m openai/gpt-oss-120b"* ]]
+  [[ "$output" == *"ai-ask -p groq -m openai/gpt-oss-120b"* ]]
   CURL_STUB_MODELS=/dev/null run "$SCRIPT_PATH" -p groq --refresh
   [ "$status" -eq 1 ]
 
   local form
   eval "$("$SCRIPT_PATH" --completions bash)"
-  comp() { COMP_WORDS=(claude-ask "$@") COMP_CWORD=$#; COMPREPLY=(); _claude_ask; }
+  comp() { COMP_WORDS=(ai-ask "$@") COMP_CWORD=$#; COMPREPLY=(); _ai_ask; }
   comp -p groq -m ""
   [ "${COMPREPLY[*]}" = "allam-2-7b openai/gpt-oss-120b" ]
   comp --provider = groq --model = o
@@ -239,7 +239,7 @@ chat() { CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "$@" < <(p
 @test "fish completes the models of the provider on the line" {
   command -v fish > /dev/null || skip "fish is not installed"
   "$SCRIPT_PATH" --completions fish > "$TEST_TEMP_DIR/c.fish"
-  comp() { fish --no-config -c 'source $argv[1]; complete -C "claude-ask $argv[2]"' "$TEST_TEMP_DIR/c.fish" "$1"; }
+  comp() { fish --no-config -c 'source $argv[1]; complete -C "ai-ask $argv[2]"' "$TEST_TEMP_DIR/c.fish" "$1"; }
   [[ "$(comp "-p groq -m ")" == *"openai/gpt-oss-20b"* ]]
   "$SCRIPT_PATH" -p groq --refresh > /dev/null
   [[ "$(comp "--provider=groq -m ")" == *$'openai/gpt-oss-120b\tGPT OSS 120B: 131k context'*'per million tokens' ]]
@@ -248,10 +248,10 @@ chat() { CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "$@" < <(p
 
 @test "zsh completes the models of the provider on the line" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  "$SCRIPT_PATH" --completions zsh > "$TEST_TEMP_DIR/_claude-ask"
+  "$SCRIPT_PATH" --completions zsh > "$TEST_TEMP_DIR/_ai-ask"
   "$SCRIPT_PATH" -p groq --refresh > /dev/null
-  run zsh -f -c 'words=(claude-ask -p groq -m "") CURRENT=5; compdef() { }; _describe() { print -rl -- $values }
-    source $1; _claude-ask_model; words=(claude-ask -m "") CURRENT=3; _claude-ask_model' zsh "$TEST_TEMP_DIR/_claude-ask"
+  run zsh -f -c 'words=(ai-ask -p groq -m "") CURRENT=5; compdef() { }; _describe() { print -rl -- $values }
+    source $1; _ai-ask_model; words=(ai-ask -m "") CURRENT=3; _ai-ask_model' zsh "$TEST_TEMP_DIR/_ai-ask"
   [[ "$output" == *"openai/gpt-oss-120b:GPT OSS 120B: 131k"*"opus:Claude Opus"* ]]
 }
 

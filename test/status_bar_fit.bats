@@ -6,7 +6,7 @@ load test_helper
 
 setup() {
   common_setup
-  source_claude_ask
+  source_ai_ask
 }
 
 # A full bar: every segment present
@@ -77,16 +77,16 @@ full_bar() {
   done
 }
 
-@test "read_term_cols takes CLAUDE_ASK_COLUMNS and ignores junk" {
-  CLAUDE_ASK_COLUMNS=42 read_term_cols
+@test "read_term_cols takes AI_ASK_COLUMNS and ignores junk" {
+  AI_ASK_COLUMNS=42 read_term_cols
   [ "$TERM_COLS" -eq 42 ]
-  CLAUDE_ASK_COLUMNS=wide read_term_cols
+  AI_ASK_COLUMNS=wide read_term_cols
   [ "$TERM_COLS" -eq 0 ]
 }
 
 @test "the redraw moves up past every wrapped row" {
   # update_status_bar is defined after the sourcing guard: run the script
-  run env CLAUDE_ASK_COLUMNS=20 "$SCRIPT_PATH" --no-pager --theme powerline -e high "question"
+  run env AI_ASK_COLUMNS=20 "$SCRIPT_PATH" --no-pager --theme powerline -e high "question"
   [ "$status" -eq 0 ]
   # The info line ("  0 lines | 0 chars | 0 chunks | 0s") wraps at 20
   # columns: a move of more than 3 rows shows up
@@ -94,7 +94,7 @@ full_bar() {
 }
 
 @test "a run in a narrow terminal leaves out segments" {
-  run env CLAUDE_ASK_COLUMNS=40 "$SCRIPT_PATH" --no-pager --theme powerline "question"
+  run env AI_ASK_COLUMNS=40 "$SCRIPT_PATH" --no-pager --theme powerline "question"
   [ "$status" -eq 0 ]
   output_clean=$(echo "$output" | strip_ansi)
   [[ "$output_clean" == *"sonnet 4.5"* ]]

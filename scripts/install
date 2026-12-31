@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/install install|uninstall, run by `just install` and `just uninstall`.
 #
-# install: symlink bin/claude-ask into ~/.local/bin (or $XDG_BIN_HOME), refusing
+# install: symlink bin/ai-ask into ~/.local/bin (or $XDG_BIN_HOME), refusing
 # to replace anything but a symlink, and write the shell completions where zsh
 # (fpath), bash-completion and fish look, and the man page; run it again after an
 # update for new options.
@@ -10,18 +10,32 @@
 set -euo pipefail
 
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
-src="$(cd "$(dirname "$0")/.." && pwd -P)/bin/claude-ask"
-dest="${XDG_BIN_HOME:-$HOME/.local/bin}/claude-ask"
+src="$(cd "$(dirname "$0")/.." && pwd -P)/bin/ai-ask"
+dest="${XDG_BIN_HOME:-$HOME/.local/bin}/ai-ask"
 # shell and where its completion goes
 completions=(
-  "zsh $data/zsh/site-functions/_claude-ask"
-  "bash ${BASH_COMPLETION_USER_DIR:-$data/bash-completion}/completions/claude-ask"
-  "fish ${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/claude-ask.fish"
+  "zsh $data/zsh/site-functions/_ai-ask"
+  "bash ${BASH_COMPLETION_USER_DIR:-$data/bash-completion}/completions/ai-ask"
+  "fish ${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/ai-ask.fish"
 )
-manpage="$data/man/man1/claude-ask.1"
+manpage="$data/man/man1/ai-ask.1"
+# The same command with a provider: links to it, as are their bash and fish
+# completions (found by command name) and man pages
+others=(claude-ask groq-ask)
+
+# links: every link install makes, "FILE TARGET"
+links() {
+  local name
+  for name in "${others[@]}"; do
+    echo "${dest%/*}/$name ai-ask"
+    echo "${BASH_COMPLETION_USER_DIR:-$data/bash-completion}/completions/$name ai-ask"
+    echo "${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/$name.fish ai-ask.fish"
+    echo "$data/man/man1/$name.1 ai-ask.1"
+  done
+}
 
 install() {
-  local entry shell file
+  local entry shell file target
   mkdir -p "${dest%/*}"
   if [[ -e "$dest" && ! -L "$dest" ]]; then
     echo "install: $dest exists and is not a symlink; remove it first" >&2
@@ -43,10 +57,30 @@ install() {
   rm -f "$manpage"
   "$src" --manpage > "$manpage"
   echo "$manpage"
+  # What claude-ask installed, before the project was called ai-ask
+  rm -f "$data/zsh/site-functions/_claude-ask"
+  while read -r file target; do
+    if [[ ! -e "${file%/*}/$target" ]]; then continue; fi
+    # Our own from before is a file for all but the command
+    if [[ "${file%/*}" == "${dest%/*}" && -e "$file" && ! -L "$file" ]]; then
+      echo "install: $file exists and is not a symlink; left alone" >&2
+      continue
+    fi
+    ln -sfn "$target" "$file"
+    echo "$file -> $target"
+  done < <(links)
 }
 
 uninstall() {
   local entry file target
+  # Before what they point at goes
+  while read -r file target; do
+    if [[ -L "$file" && "$(readlink "$file")" == "$target" ]]; then
+      if [[ "${file%/*}" == "${dest%/*}" && "$(readlink -f "$file" || true)" != "$src" ]]; then continue; fi
+      rm -f "$file"
+      echo "removed $file"
+    fi
+  done < <(links)
   if [[ -L "$dest" ]]; then
     target=$(readlink -f "$dest" || true)
     if [[ "$target" == "$src" ]]; then

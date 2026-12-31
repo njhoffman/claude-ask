@@ -158,14 +158,14 @@ three_sessions() {
   [ -f "$SESSION_DIR/newest.json" ]
 }
 
-@test "--claude-arg and CLAUDE_ASK_ARGS reach claude, quoted, last" {
-  export CLAUDE_ASK_ARGS="--append-system-prompt 'be brief, please' --verbose-not"
+@test "--claude-arg and AI_ASK_ARGS reach claude, quoted, last" {
+  export AI_ASK_ARGS="--append-system-prompt 'be brief, please' --verbose-not"
   run "$SCRIPT_PATH" --no-pager -m opus --claude-arg --add-dir --claude-arg=../my\ src "q"
   [ "$status" -eq 0 ]
   grep -qF -- "--model opus --append-system-prompt be brief, please --verbose-not --add-dir ../my src |" "$CLAUDE_STUB_LOG"
 }
 
-@test "what claude-ask sets itself cannot be passed on" {
+@test "what ai-ask sets itself cannot be passed on" {
   for bad in -p --print --resume=x -r --output-format --verbose --include-partial-messages; do
     run "$SCRIPT_PATH" --claude-arg="$bad" "q"
     [ "$status" -eq 1 ]
@@ -173,11 +173,11 @@ three_sessions() {
   done
   run "$SCRIPT_PATH" --claude-arg=--model=x "q"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"use claude-ask's own --model"* ]]
-  CLAUDE_ASK_ARGS="'unmatched" run "$SCRIPT_PATH" "q"
+  [[ "$output" == *"use ai-ask's own --model"* ]]
+  AI_ASK_ARGS="'unmatched" run "$SCRIPT_PATH" "q"
   [ "$status" -eq 1 ]
   [[ "$output" == *"unmatched quotes"* ]]
-  CLAUDE_ASK_ARGS='$(touch '"$TEST_TEMP_DIR"'/ran)' run "$SCRIPT_PATH" --no-pager "q"
+  AI_ASK_ARGS='$(touch '"$TEST_TEMP_DIR"'/ran)' run "$SCRIPT_PATH" --no-pager "q"
   [ ! -e "$TEST_TEMP_DIR/ran" ]
 }
 
@@ -205,22 +205,22 @@ three_sessions() {
 }
 
 @test "/status shows what is passed on" {
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager --claude-arg --tools --claude-arg Read < <(printf '/status\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager --claude-arg --tools --claude-arg Read < <(printf '/status\n')
   [[ "$output" == *"passed to claude: --tools Read"* ]]
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf '/status\n')
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager < <(printf '/status\n')
   [[ "$output" != *"passed to claude"* ]]
 }
 
 @test "--split passes on --claude-arg, not what is in the environment" {
   export PATH="$STUB_DIR:$PATH" TMUX="/tmp/fake,1,0" CLAUDE_STUB_TMUX_LOG="$TEST_TEMP_DIR/tmux-calls"
-  export CLAUDE_ASK_ARGS="--from-env x"
+  export AI_ASK_ARGS="--from-env x"
   run "$SCRIPT_PATH" --split --claude-arg --tools --claude-arg Read "q"
   grep -q -- "'--claude-arg' '--tools' '--claude-arg' 'Read'" "$CLAUDE_STUB_TMUX_LOG"
   ! grep -q -- "--from-env" "$CLAUDE_STUB_TMUX_LOG"
 }
 
 @test "with no clipboard command the terminal is asked (OSC 52)" {
-  export CLAUDE_ASK_CLIPBOARD=""
+  export AI_ASK_CLIPBOARD=""
   unset DISPLAY WAYLAND_DISPLAY
   session known "q" "copy me" 1
   run python3 "$PTY" 'expect:yanked' 'sleep:0.2' -- "$SCRIPT_PATH" -y --session known
@@ -230,7 +230,7 @@ three_sessions() {
 }
 
 @test "OSC 52 is not sent to a dumb terminal, or when too long, or with no terminal" {
-  export CLAUDE_ASK_CLIPBOARD=""
+  export AI_ASK_CLIPBOARD=""
   unset DISPLAY WAYLAND_DISPLAY
   session known "q" "copy me" 1
   session big "q" "$(head -c 90000 /dev/zero | tr '\0' 'x')" 1
@@ -256,8 +256,8 @@ three_sessions() {
   mkdir -p "$TEST_TEMP_DIR/wsl"
   printf '#!/bin/sh\n' > "$TEST_TEMP_DIR/wsl/clip.exe"
   chmod +x "$TEST_TEMP_DIR/wsl/clip.exe"
-  source_claude_ask
-  unset CLAUDE_ASK_CLIPBOARD DISPLAY WAYLAND_DISPLAY
+  source_ai_ask
+  unset AI_ASK_CLIPBOARD DISPLAY WAYLAND_DISPLAY
   local saved="$PATH"
   PATH="$TEST_TEMP_DIR/wsl"
   clipboard_cmd
@@ -293,22 +293,22 @@ bar_with() {
   [[ ! "$output" =~ $'\e['(3|9)[0-7]m ]]
 }
 
-@test "colors: CLAUDE_ASK_COLORS and NO_COLOR win, and a bad value is an error" {
-  bar_with COLORTERM=truecolor CLAUDE_ASK_COLORS=256
+@test "colors: AI_ASK_COLORS and NO_COLOR win, and a bad value is an error" {
+  bar_with COLORTERM=truecolor AI_ASK_COLORS=256
   [[ "$output" == *$'\e[38;5;'* ]]
-  bar_with COLORTERM= TERM=dumb CLAUDE_ASK_COLORS=truecolor
+  bar_with COLORTERM= TERM=dumb AI_ASK_COLORS=truecolor
   [[ "$output" == *$'\e[38;2;'* ]]
-  bar_with CLAUDE_ASK_COLORS=none
+  bar_with AI_ASK_COLORS=none
   [[ "$output" != *$'\e[38;'* ]]
-  bar_with CLAUDE_ASK_COLORS=truecolor NO_COLOR=1
+  bar_with AI_ASK_COLORS=truecolor NO_COLOR=1
   [[ "$output" != *$'\e[38;'* ]]
-  bar_with CLAUDE_ASK_COLORS=many
+  bar_with AI_ASK_COLORS=many
   [ "$status" -eq 1 ]
-  [[ "$output" == *"CLAUDE_ASK_COLORS must be one of"* ]]
+  [[ "$output" == *"AI_ASK_COLORS must be one of"* ]]
 }
 
 @test "recolor maps palette colors to the nearest 256 and 16 colors" {
-  source_claude_ask
+  source_ai_ask
   COLOR_DEPTH=256
   recolor $'\e[38;2;255;0;0m'
   [ "$OUT_COLOR" = $'\e[38;5;196m' ]
@@ -329,7 +329,7 @@ bar_with() {
 
 @test "themes keep their layout at every depth" {
   for depth in truecolor 256 16 none; do
-    run env CLAUDE_ASK_COLORS="$depth" "$SCRIPT_PATH" --no-pager --theme powerline "q$depth"
+    run env AI_ASK_COLORS="$depth" "$SCRIPT_PATH" --no-pager --theme powerline "q$depth"
     [ "$status" -eq 0 ]
     local clean
     clean=$(printf '%s' "$output" | sed 's/\x1b\[[0-9;]*m//g')

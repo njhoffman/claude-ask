@@ -8,7 +8,7 @@ load test_helper
 
 setup() {
   common_setup
-  source_claude_ask
+  source_ai_ask
 }
 
 # complete LINE [POINT]: chat_complete with the cursor at POINT (the end)

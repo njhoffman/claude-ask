@@ -135,7 +135,7 @@ load test_helper
 }
 
 @test "joins every text block of a message, not only the first" {
-  source_claude_ask
+  source_ai_ask
   feed_stream "multi_block.jsonl"
   [ "$answer_text" = $'First part. Second\tpart\nwith a newline.' ]
   [ "$text_chunks" -eq 1 ]
@@ -144,7 +144,7 @@ load test_helper
 }
 
 @test "skips rate_limit_event and non-JSON lines" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   run process_stream_line '{"type":"rate_limit_event"}'
   [ "$status" -eq 1 ]
@@ -157,7 +157,7 @@ load test_helper
 }
 
 @test "accepts events of unknown type without changing state" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   process_stream_line '{"type":"user","message":{"content":[{"type":"tool_result"}]}}'
   [ -z "$answer_text" ]
@@ -182,7 +182,7 @@ load test_helper
 # Model names
 # ---------------------------------------------------------------------------
 @test "short_model_name gives the family and version" {
-  source_claude_ask
+  source_ai_ask
   [ "$(short_model_name "claude-opus-5-5")" = "opus 5.5" ]
   [ "$(short_model_name "claude-fable-5-1[1m]")" = "fable 5.1" ]
   [ "$(short_model_name "claude-opus-4-6")" = "opus 4.6" ]
@@ -194,7 +194,7 @@ load test_helper
 }
 
 @test "short_model_name falls back to the family, or the id without its suffix" {
-  source_claude_ask
+  source_ai_ask
   [ "$(short_model_name "opus")" = "opus" ]
   [ "$(short_model_name "anthropic.claude-sonnet-4-5-v1:0")" = "sonnet" ]
   [ "$(short_model_name "some-other-model[1m]")" = "some-other-model" ]
@@ -204,7 +204,7 @@ load test_helper
 # The parser coprocess
 # ---------------------------------------------------------------------------
 @test "parser: bad lines give no event and the next good line still parses" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   ! process_stream_line 'not json'
   ! process_stream_line '[1, 2]'
@@ -217,7 +217,7 @@ load test_helper
 }
 
 @test "parser: a NUL in the text does not put it out of step" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   process_stream_line '{"type":"assistant","message":{"content":[{"type":"text","text":"a\u0000b"}]}}'
   [ "$CHUNK" = "ab" ]
@@ -227,7 +227,7 @@ load test_helper
 }
 
 @test "parser: newlines between JSON tokens are read as one line" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   process_stream_line $'{"type":"assistant",\n"message":{"content":[{"type":"text","text":"x\\ny"}]}}'
   [ "$CHUNK" = $'x\ny' ]
@@ -236,7 +236,7 @@ load test_helper
 }
 
 @test "parser: one jq serves every event, and a dead one is started again" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   process_stream_line '{"type":"system","subtype":"init","model":"claude-opus-5-5"}'
   local pid="$STREAM_JQ_PID"
@@ -251,7 +251,7 @@ load test_helper
 }
 
 @test "parser: jq ignores SIGINT" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   process_stream_line '{"type":"system","subtype":"init","model":"claude-opus-5-5"}'
   local pid="$STREAM_JQ_PID"
@@ -275,7 +275,7 @@ load test_helper
 # Partial messages: recorded from claude 2.1.317 (--include-partial-messages)
 # ---------------------------------------------------------------------------
 @test "partial messages: text comes once, from the deltas" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   local chunks=0 line
   while IFS= read -r line; do
@@ -292,7 +292,7 @@ load test_helper
 }
 
 @test "partial messages: what each event sets" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   se() { process_stream_line "{\"type\":\"stream_event\",\"event\":$1}"; }
   se '{"type":"message_start","message":{"id":"m1"}}'
@@ -327,7 +327,7 @@ load test_helper
 }
 
 @test "partial messages: control characters are removed from deltas" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   process_stream_line '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"a\u001b]52;c;x\u0007b\n"}}}'
   [ "$CHUNK" = $'a]52;c;xb\n' ]
@@ -338,7 +338,7 @@ load test_helper
 # run, and one line of a subagent's text added (that run's had none)
 # ---------------------------------------------------------------------------
 @test "subagent: its own text is not the answer, in any form" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   process_stream_line '{"type":"assistant","parent_tool_use_id":"t1","message":{"id":"s1","content":[{"type":"text","text":"inner"}]}}'
   [ -z "$CHUNK" ] && [ -z "$answer_text" ]
@@ -357,7 +357,7 @@ load test_helper
 }
 
 @test "subagent: after a result a new init means it is running again" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   local line
   process_stream_line '{"type":"system","subtype":"init","model":"claude-opus-5-5","session_id":"s"}'
@@ -372,7 +372,7 @@ load test_helper
 }
 
 @test "background agents: named until they finish, and they hold off done" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   process_stream_line '{"type":"system","subtype":"init","model":"claude-opus-5-5","session_id":"s"}'
   process_stream_line '{"type":"system","subtype":"background_tasks_changed","tasks":[{"description":"Look at logs"},{"description":"Run tests"}]}'
@@ -391,7 +391,7 @@ load test_helper
 }
 
 @test "background agents: an error result is still an error" {
-  source_claude_ask
+  source_ai_ask
   reset_stream_state
   process_stream_line '{"type":"system","subtype":"background_tasks_changed","tasks":[{"description":"x"}]}'
   process_stream_line '{"type":"result","is_error":true,"result":"boom"}'

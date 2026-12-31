@@ -5,7 +5,7 @@ load test_helper
 
 setup() {
   common_setup
-  source_claude_ask
+  source_ai_ask
 }
 
 # ---------------------------------------------------------------------------
@@ -213,7 +213,7 @@ setup() {
 }
 
 @test "format_cost: a tiny cost gets six decimals, zero stays short" {
-  source_claude_ask
+  source_ai_ask
   local out
   format_cost out 0.00003074
   [ "$out" = '$0.000031' ]

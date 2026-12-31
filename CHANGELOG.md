@@ -1,10 +1,23 @@
 # Changelog
 
-All notable changes to claude-ask are recorded here, in the
+All notable changes to ai-ask (claude-ask until 0.23.0) are recorded here, in the
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format, with
 [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.23.0] - 2026-12-31
+
+### Changed
+
+- The project and its command are called `ai-ask`. `claude-ask` stays, as `ai-ask
+  --provider=claude`, and `groq-ask` is `ai-ask --provider=groq`; `just install` links all
+  three. With `-r` each continues its own provider's newest session.
+- The config, sessions, usage log, prompt history and model lists move from `claude-ask` to
+  `ai-ask` directories on the first run, which says so. A link stays at the old place of the
+  sessions and the history.
+- Environment variables are `AI_ASK_*`. A `CLAUDE_ASK_*` one still counts where its new name
+  is not set.
 
 ## [0.22.0] - 2026-12-31
 

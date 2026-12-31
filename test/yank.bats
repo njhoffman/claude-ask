@@ -14,7 +14,7 @@ setup() {
 }
 
 chat() {
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "${CHAT_ARGS[@]}" < <(printf '%s\n' "$@")
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" --no-pager "${CHAT_ARGS[@]}" < <(printf '%s\n' "$@")
 }
 
 # The fixture's two code blocks, as yanked
@@ -27,7 +27,7 @@ BLOCK2='{ print }'
 # Code block extraction
 # ---------------------------------------------------------------------------
 @test "extract_code_blocks finds backtick and tilde blocks without their fences" {
-  source_claude_ask
+  source_ai_ask
   extract_code_blocks $'text\n```sh\necho a\n```\nmore\n~~~\nb\n~~~'
   [ "${#CODE_BLOCKS[@]}" -eq 2 ]
   [ "${CODE_BLOCKS[0]}" = $'echo a\n' ]
@@ -35,14 +35,14 @@ BLOCK2='{ print }'
 }
 
 @test "extract_code_blocks: a shorter or other fence does not close a block" {
-  source_claude_ask
+  source_ai_ask
   extract_code_blocks $'````md\n```\ninner\n~~~\n````'
   [ "${#CODE_BLOCKS[@]}" -eq 1 ]
   [ "${CODE_BLOCKS[0]}" = $'```\ninner\n~~~\n' ]
 }
 
 @test "extract_code_blocks: an unclosed block runs to the end; none gives none" {
-  source_claude_ask
+  source_ai_ask
   extract_code_blocks $'```\nopen'
   [ "${CODE_BLOCKS[0]}" = $'open\n' ]
   extract_code_blocks "no code here"
@@ -50,13 +50,13 @@ BLOCK2='{ print }'
 }
 
 @test "extract_code_blocks keeps indented fences and blank lines inside" {
-  source_claude_ask
+  source_ai_ask
   extract_code_blocks $'   ```\na\n\nb\n   ```'
   [ "${CODE_BLOCKS[0]}" = $'a\n\nb\n' ]
 }
 
 @test "split_direction: side by side only when wide and roomy" {
-  source_claude_ask
+  source_ai_ask
   [ "$(split_direction 240 60)" = h ]
   [ "$(split_direction 120 60)" = v ]
   [ "$(split_direction 150 30)" = v ]
@@ -120,7 +120,7 @@ BLOCK2='{ print }'
 @test "-y with no question copies the newest session's last answer and asks nothing" {
   run "$SCRIPT_PATH" --no-pager "first question"
   : > "$CLAUDE_STUB_LOG"
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" -y < /dev/null
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" -y < /dev/null
   [ "$status" -eq 0 ]
   [ ! -s "$CLAUDE_STUB_LOG" ]
   [[ "$(cat "$CLIP")" == "Two ways:"* ]]
@@ -128,7 +128,7 @@ BLOCK2='{ print }'
 
 @test "-Y with no question copies the code of the saved answer" {
   run "$SCRIPT_PATH" --no-pager "first question"
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" -Y < /dev/null
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" -Y < /dev/null
   [ "$(cat "$CLIP")" = "$BLOCK1"$'\n\n'"$BLOCK2" ]
 }
 
@@ -144,7 +144,7 @@ BLOCK2='{ print }'
 }
 
 @test "-y with no saved session is an error" {
-  CLAUDE_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" -y < /dev/null
+  AI_ASK_FORCE_INTERACTIVE=1 run "$SCRIPT_PATH" -y < /dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"no saved session to yank from"* ]]
 }
@@ -168,7 +168,7 @@ BLOCK2='{ print }'
 }
 
 @test "with no clipboard command and no tmux it says there is nowhere to yank" {
-  export CLAUDE_ASK_CLIPBOARD="exit 1"
+  export AI_ASK_CLIPBOARD="exit 1"
   # No controlling terminal, or it would ask that one (OSC 52)
   run setsid "$SCRIPT_PATH" --no-pager -y "question"
   [ "$status" -eq 0 ]
@@ -176,8 +176,8 @@ BLOCK2='{ print }'
 }
 
 @test "clipboard_cmd picks wl-copy on Wayland, xclip on X11" {
-  source_claude_ask
-  unset CLAUDE_ASK_CLIPBOARD
+  source_ai_ask
+  unset AI_ASK_CLIPBOARD
   local bin="$TEST_TEMP_DIR/bin"
   mkdir -p "$bin"
   printf '#!/bin/sh\n' > "$bin/wl-copy"

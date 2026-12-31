@@ -170,9 +170,9 @@ pty_chat() {
 @test "pty: script lines stay out of the chat history" {
   pty_chat 'expect:> ' 'send:a question\r' 'expect:chunks' 'expect:> ' 'send:exit\r'
   [ "$status" -eq 0 ]
-  grep -qx 'a question' "$XDG_STATE_HOME/claude-ask/history"
-  ! grep -q 'LAST_TURN_STATUS' "$XDG_STATE_HOME/claude-ask/history"
-  ! grep -qx 'exit 0' "$XDG_STATE_HOME/claude-ask/history"
+  grep -qx 'a question' "$XDG_STATE_HOME/ai-ask/history"
+  ! grep -q 'LAST_TURN_STATUS' "$XDG_STATE_HOME/ai-ask/history"
+  ! grep -qx 'exit 0' "$XDG_STATE_HOME/ai-ask/history"
 }
 
 @test "pty: lines typed during an answer wait at the prompt for Enter" {
