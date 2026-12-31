@@ -73,7 +73,7 @@ load test_helper
 @test "extracts input tokens" {
   parsed=$(parse_fixture "text_chunk.jsonl")
   tokens=$(get_parsed "input_tokens" "$parsed")
-  [ "$tokens" = "100" ]
+  [ "$tokens" = "8100" ]
 }
 
 @test "extracts output tokens" {
@@ -85,7 +85,7 @@ load test_helper
 @test "result message updates final token counts" {
   parsed=$(parse_fixture "full_session.jsonl")
   tokens=$(get_parsed "input_tokens" "$parsed")
-  [ "$tokens" = "500" ]
+  [ "$tokens" = "12500" ]
   out_tokens=$(get_parsed "output_tokens" "$parsed")
   [ "$out_tokens" = "15" ]
 }

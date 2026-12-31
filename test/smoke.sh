@@ -61,6 +61,9 @@ second=$(ask --save-raw -r "Which word did I ask you to reply with? Reply with o
 check "resuming carries the conversation" has "${second,,}" pineapple
 if [[ -n "$file" ]]; then
   check "the turn joined the same file" test "$(jq -r '.turn_count // 0' "$file")" = 2
+  check "the usage log has both requests, with effort, tokens and time" test "$(jq -c \
+    'select(.status == "ok" and .effort and .input_tokens > 0 and .output_tokens > 0 and .duration_ms > 0)' \
+    "$SESSION_DIR/.usage.jsonl" | wc -l)" = 2
 fi
 
 printf 'through a file, from another directory (3 of 4)...\n'

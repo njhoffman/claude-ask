@@ -6,6 +6,21 @@ All notable changes to claude-ask are recorded here, in the
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-31
+
+### Added
+
+- Every request is recorded in `~/.local/share/claude-ask/usage.jsonl`: model, effort,
+  input and output tokens, total time, cost, and whether it was answered, failed or was
+  interrupted. No question or answer text. It starts with what the saved sessions hold.
+- `--usage[=N]` lists the newest N requests (default 20) and the totals per model and
+  effort.
+
+### Changed
+
+- The status bar's `in:` counts all input tokens. It left out those written to or read
+  from the prompt cache, which are most of them.
+
 ## [0.19.0] - 2026-12-31
 
 ### Added

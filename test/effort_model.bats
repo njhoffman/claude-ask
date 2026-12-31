@@ -396,7 +396,7 @@ saved_session() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"issue with the selected model (nosuchmodel)"* ]]
   [[ "$output" == *"model nosuchmodel not found; back to the default model"* ]]
-  [ -z "$(ls -A "$SESSION_DIR")" ]
+  [ -z "$(ls "$SESSION_DIR")" ]
   [ "$(wc -l < "$CLAUDE_STUB_LOG")" -eq 1 ]
 }
 

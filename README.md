@@ -128,6 +128,8 @@ Switches:
       --no-stream          Show only the status bar until the answer is complete
       --save-raw           Also save claude's raw JSON stream, as NAME.jsonl
       --history[=N]        List saved sessions, or only the newest N
+      --usage[=N]          List the newest N requests' model, effort, tokens,
+                           time and cost, with totals (default: 20)
       --search=TEXT        List the sessions with TEXT in a question or an
                            answer
       --session[=ID|N]     View a saved session, or list them
@@ -181,8 +183,10 @@ Environment:
   CLAUDE_ASK_FORCE_TTY          Draw as if stdout were a terminal, for tests
 
 Files:
-  ~/.local/share/claude-ask/sessions/  Saved sessions, one JSON file each
-  ~/.local/state/claude-ask/history    Questions, for the prompt's up arrow
+  ~/.local/share/claude-ask/sessions/    Saved sessions, one JSON file each
+  ~/.local/share/claude-ask/usage.jsonl  What each request used, one JSON line
+                                         each
+  ~/.local/state/claude-ask/history      Questions, for the prompt's up arrow
 
 Examples:
   claude-ask "Explain git rebase"
@@ -207,6 +211,24 @@ numbers, so `--session N` opens one. `--delete ID|N` and `--prune AGE` (`30d`,
 what they would remove and ask first. Deleted sessions cannot be recovered. With
 no terminal to ask at they refuse unless given `--force`. `--save-raw` also keeps
 `claude`'s JSON stream, as `NAME.jsonl` beside the session's `NAME.json`.
+
+## Usage
+
+Every request adds a line to `${XDG_DATA_HOME:-~/.local/share}/claude-ask/usage.jsonl`
+(`.usage.jsonl` in `SESSION_DIR` when that is set): when it began, `status` (`ok`, `error`
+or `interrupted`), `model`, `effort`, `input_tokens`, `output_tokens`, `duration_ms` and
+`cost_usd`, but nothing of the question or the answer. `--usage` lists the newest 20
+(`--usage=N` the newest N), and under them the totals of all requests per model and effort.
+
+- `input_tokens` is all of them; `uncached_input_tokens`, `cache_write_tokens` and
+  `cache_read_tokens` are its parts.
+- `duration_ms` is the whole wait, from starting `claude` until it ended; `claude_ms` is
+  the time `claude` itself reports.
+- An interrupted request has no cost, and its output tokens are too low: `claude` reports
+  both only when a message ends, so the one cut off counts for next to nothing.
+- The log starts with the turns of the sessions saved before it (`imported`), whose time
+  is `claude`'s own. `--delete` and `--prune` leave it alone; to empty it, delete the
+  file, and it starts again from the saved sessions.
 
 ## Passing options to claude
 

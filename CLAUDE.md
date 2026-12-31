@@ -156,6 +156,12 @@ through a pager with a themed status bar redrawn just below the streamed text
   its turns and match `claude`'s last. `process_stream_line` shows them raw until
   `ask_once` reads the saved turn back for the final bar. Files without `totals` are
   put right by `with_totals` when they get a turn. `just smoke` checks this for real.
+- **Usage log**: `ask_once` sets `REQUEST_START` and every way out of it calls `log_usage`
+  (`cleanup` too, for a one-shot Ctrl-C), which adds one line to `USAGE_LOG` and clears
+  it. Numbers come from the saved turn, else (`USAGE_REQUEST_JQ`) from the messages in the
+  raw stream. `start_usage_log` imports the saved sessions once, before the first
+  request, or its turn would be in twice. `all_input` (`ALL_INPUT_JQ`) is the one
+  definition of input tokens, cached ones included, for the bar, replays and the log.
 - **Subagents**: events carrying `parent_tool_use_id` (field 17) add no answer text,
   here and in `SESSION_JQ`; their tools still show. A background agent means
   several `result`s in a run, with a new `init` before more answer, which sets

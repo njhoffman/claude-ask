@@ -484,7 +484,7 @@ results_fixture() {
   [ "$(jq -c '[.duration_ms, .duration_api_ms, .cost_usd]' "$SESSION_DIR/q.json")" = "[13701,11681,0.5]" ]
   local final
   final=$(printf '%s' "$output" | strip_ansi | grep -a 'done' | tail -1)
-  [[ "$final" == *"in:10 out:543"* ]]
+  [[ "$final" == *"in:104.3k out:543"* ]]
   [[ "$final" == *"13.7s"* ]]
 }
 

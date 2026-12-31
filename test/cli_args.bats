@@ -198,7 +198,7 @@ load test_helper
   [ "$status" -eq 1 ]
   [[ "$output" == *"exited with status 2"* ]]
   [[ "$output" == *"Not logged in"* ]]
-  [ -z "$(ls -A "$SESSION_DIR")" ]
+  [ -z "$(ls "$SESSION_DIR")" ]
 }
 
 @test "reports an error result and saves it in the session" {

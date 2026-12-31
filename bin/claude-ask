@@ -74,6 +74,8 @@ DEMO_THEMES=0
 DEMO_OUTPUT=0
 SHOW_HISTORY=0
 HISTORY_LIMIT=0 # --history=N
+SHOW_USAGE=0
+USAGE_LIMIT=20 # --usage=N
 SEARCH_TEXT=""
 DELETE_SESSION=""
 PRUNE_AGE=""
@@ -92,6 +94,10 @@ DEFAULT_SESSION_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/claude-ask/sessions"
 OLD_SESSION_DIR="$HOME/.local/share/claude/cli-sessions" # before 0.10.0
 SESSION_DIR_CHOSEN="${SESSION_DIR:+1}"
 SESSION_DIR="${SESSION_DIR:-$DEFAULT_SESSION_DIR}"
+# One line per request, beside the default sessions, or inside a chosen
+# SESSION_DIR (hidden, so no session's NAME.jsonl can be it)
+USAGE_LOG="${DEFAULT_SESSION_DIR%/*}/usage.jsonl"
+if [[ -n "$SESSION_DIR_CHOSEN" ]]; then USAGE_LOG="$SESSION_DIR/.usage.jsonl"; fi
 CLAUDE_BIN="${CLAUDE_ASK_BIN:-claude}"
 # Passed to claude as --effort and --model; empty means claude's own default.
 # The stream never says which effort claude used: read_effort_used finds it.
@@ -125,7 +131,7 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-CLAUDE_ASK_VERSION="0.19.0"
+CLAUDE_ASK_VERSION="0.20.0"
 print_version() {
   printf 'claude-ask %s\n' "$CLAUDE_ASK_VERSION"
 }
@@ -160,6 +166,7 @@ help_switches() {
   "$1" - --no-stream none - - - "Show only the status bar until the answer is complete"
   "$1" - --save-raw none - - - "Also save claude's raw JSON stream, as NAME.jsonl"
   "$1" - --history opt N - - "List saved sessions, or only the newest N"
+  "$1" - --usage opt N - - "List the newest N requests' model, effort, tokens, time and cost, with totals (default: 20)"
   "$1" - --search req TEXT - - "List the sessions with TEXT in a question or an answer"
   "$1" - --session word "ID|N" sessions - "View a saved session, or list them"
   "$1" - --delete req "ID|N" sessions - "Delete a saved session, asking first"
@@ -248,6 +255,7 @@ help_environment() {
 # shellcheck disable=SC2088 # shown as it is
 help_files() {
   "$1" "~/.local/share/claude-ask/sessions/" "Saved sessions, one JSON file each"
+  "$1" "~/.local/share/claude-ask/usage.jsonl" "What each request used, one JSON line each"
   "$1" "~/.local/state/claude-ask/history" "Questions, for the prompt's up arrow"
 }
 help_examples() {
@@ -939,6 +947,19 @@ while [[ $# -gt 0 ]]; do
       fi
       shift
       ;;
+    --usage)
+      SHOW_USAGE=1
+      shift
+      ;;
+    --usage=*)
+      SHOW_USAGE=1
+      USAGE_LIMIT="${1#--usage=}"
+      if [[ ! "$USAGE_LIMIT" =~ ^[1-9][0-9]{0,8}$ ]]; then
+        echo "Error: --usage= takes a number from 1" >&2
+        exit 1
+      fi
+      shift
+      ;;
     --search)
       if [[ $# -lt 2 || -z "$2" ]]; then
         echo "Error: --search requires an argument" >&2
@@ -1164,7 +1185,7 @@ read_piped_input() {
 # (only a pipe or a file, so /dev/null or a socket is not waited on), and -i
 # goes on to chat on the terminal, which it refuses to do when there is none
 # rather than take lines of a pipe for questions.
-if [[ "$DEMO_THEMES" -eq 0 && "$DEMO_OUTPUT" -eq 0 && "$SHOW_HISTORY" -eq 0 && -z "$VIEW_SESSION" && -z "$DELETE_SESSION" && -z "$PRUNE_AGE" ]]; then
+if [[ "$DEMO_THEMES" -eq 0 && "$DEMO_OUTPUT" -eq 0 && "$SHOW_HISTORY" -eq 0 && "$SHOW_USAGE" -eq 0 && -z "$VIEW_SESSION" && -z "$DELETE_SESSION" && -z "$PRUNE_AGE" ]]; then
   if [[ -t 0 || -n "${CLAUDE_ASK_FORCE_INTERACTIVE:-}" ]]; then
     if [[ -z "$question" ]]; then
       if [[ -n "$YANK" && "$INTERACTIVE" -eq 0 && "$RESUME" -eq 0 ]]; then
@@ -1198,7 +1219,7 @@ fi
 debug_log "mode: INTERACTIVE=$INTERACTIVE RESUME=$RESUME YANK=${YANK:-none} TMUX_MODE=${TMUX_MODE:-none} question_len=${#question}"
 
 if [[ -n "$TMUX_MODE" ]]; then
-  if [[ "$DEMO_THEMES" -eq 1 || "$DEMO_OUTPUT" -eq 1 || "$SHOW_HISTORY" -eq 1 || -n "$VIEW_SESSION" || -n "$DELETE_SESSION" || -n "$PRUNE_AGE" || "$YANK_PREVIOUS" -eq 1 ]]; then
+  if [[ "$DEMO_THEMES" -eq 1 || "$DEMO_OUTPUT" -eq 1 || "$SHOW_HISTORY" -eq 1 || "$SHOW_USAGE" -eq 1 || -n "$VIEW_SESSION" || -n "$DELETE_SESSION" || -n "$PRUNE_AGE" || "$YANK_PREVIOUS" -eq 1 ]]; then
     echo "Error: --$TMUX_MODE runs a question or a chat" >&2
     exit 1
   fi
@@ -1476,8 +1497,9 @@ read_effort_used() {
   local files=() level=""
   EFFORT_USED=""
   EFFORT_USED_FOR="$EFFORT/$MODEL"
-  [[ "$CONV_SESSION_ID" =~ ^[A-Za-z0-9_-]+$ ]] || return 0
-  files=("${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$CONV_SESSION_ID.jsonl")
+  local id="${session_id:-$CONV_SESSION_ID}"
+  [[ "$id" =~ ^[A-Za-z0-9_-]+$ ]] || return 0
+  files=("${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$id.jsonl")
   [[ -f "${files[0]}" ]] || return 0
   # From the end, since a long conversation's file is large
   level=$(tac -- "${files[0]}" 2> /dev/null | grep -m 5 '"type":"assistant"' \
@@ -1757,6 +1779,12 @@ reset_stream_state() {
 # NUL among them also keeps a record at STREAM_FIELD_COUNT fields.
 CONTROL_CHARS_RE='[\u0000-\u0008\u000b-\u001f\u007f-\u009f]'
 
+# all_input: every input token of a usage object, or null: those read from the
+# prompt cache or written to it too, which input_tokens leaves out
+ALL_INPUT_JQ='
+  def all_input: [.input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens | numbers]
+    | if length > 0 then add else null end;'
+
 # The fields of one event, each NUL-terminated, with control characters taken
 # out: type, model,
 # session_id, text (every text block joined), has_thinking, input tokens,
@@ -1768,19 +1796,20 @@ CONTROL_CHARS_RE='[\u0000-\u0008\u000b-\u001f\u007f-\u009f]'
 # a message's id); the tool call of the subagent it comes from, if any; for a
 # background_tasks_changed event "tasks:" and what is running.
 # shellcheck disable=SC2016 # $u is a jq variable
-STREAM_FIELDS_JQ='
+STREAM_FIELDS_JQ="$ALL_INPUT_JQ"'
   # A result with modelUsage: that has the whole run, with any subagent. Its usage
   # is only that part of the run
   ((.modelUsage // {}) | [.[]]) as $models
   | (if .type != "result" then .message.usage
      elif ($models | length) > 0 then
-       {input_tokens: ($models | map(.inputTokens // 0) | add),
+       {input_tokens: ($models | map((.inputTokens // 0) + (.cacheCreationInputTokens // 0)
+                                     + (.cacheReadInputTokens // 0)) | add),
         output_tokens: ($models | map(.outputTokens // 0) | add)}
      else .usage end) as $u
   | [ .type, .model, .session_id,
       ([.message.content[]? | select(.type == "text") | .text] | join("")),
       (if any(.message.content[]?; .type == "thinking") then 1 else 0 end),
-      $u.input_tokens, $u.output_tokens, .total_cost_usd, .duration_ms,
+      ($u | all_input), $u.output_tokens, .total_cost_usd, .duration_ms,
       (if .is_error == true then 1 else 0 end),
       (if .type == "result" then .result else null end),
       (if .type == "assistant" then .error else null end),
@@ -2274,28 +2303,13 @@ chat_complete() {
 # saved before turns existed are read as a single turn (SESSION_TURNS_JQ).
 #
 # shellcheck disable=SC2016 # jq programs
-SESSION_TURNS_JQ='
+SESSION_TURNS_JQ="$ALL_INPUT_JQ"'
   def clean: gsub("'"$CONTROL_CHARS_RE"'"; "");
   def turns_of:
     if .turns then .turns
     else [{question, answer, is_error: (.is_error // false), thinking,
            cost_usd, duration_ms, duration_api_ms, usage, timestamp}]
-    end;'
-
-# For /retry, of a session with turns: the last answered turn's assistant
-# message (claude resumes there) and whether any turn was answered
-# shellcheck disable=SC2016 # jq program
-CONV_ANSWER_JQ='
-  def answered: [.turns[]? | select(.is_error != true and (.answer // "") != "")];
-  def last_answer_uuid: answered | last | .assistant_uuid // "";
-  def has_answer: if (answered | length) > 0 then 1 else 0 end;'
-
-# Build one turn from a raw stream (NUL-free, one JSON event per line) and add
-# it to $prev (the existing session, or none). The init event, not the first
-# system event, has model and cwd: hook events come before it.
-# shellcheck disable=SC2016 # jq program
-SESSION_JQ="${SESSION_TURNS_JQ}"'
-  def total(f): [.[] | f | numbers] | if length > 0 then add else null end;
+    end;
   # What this turn added to a running total. A total that went down is a new one,
   # so all of it is this turn. Cost is rounded, or subtracting leaves float noise.
   def since($now; $before):
@@ -2316,7 +2330,22 @@ SESSION_JQ="${SESSION_TURNS_JQ}"'
           totals: {cost_usd: $t.cost_usd, duration_api_ms: $t.duration_api_ms}}]
         | .cost = $t.cost_usd | .api = $t.duration_api_ms
       end)
-    | .turns;
+    | .turns;'
+
+# For /retry, of a session with turns: the last answered turn's assistant
+# message (claude resumes there) and whether any turn was answered
+# shellcheck disable=SC2016 # jq program
+CONV_ANSWER_JQ='
+  def answered: [.turns[]? | select(.is_error != true and (.answer // "") != "")];
+  def last_answer_uuid: answered | last | .assistant_uuid // "";
+  def has_answer: if (answered | length) > 0 then 1 else 0 end;'
+
+# Build one turn from a raw stream (NUL-free, one JSON event per line) and add
+# it to $prev (the existing session, or none). The init event, not the first
+# system event, has model and cwd: hook events come before it.
+# shellcheck disable=SC2016 # jq program
+SESSION_JQ="${SESSION_TURNS_JQ}"'
+  def total(f): [.[] | f | numbers] | if length > 0 then add else null end;
   [inputs | fromjson? | objects] as $events
   | ($events | map(select(.type == "system" and .subtype == "init")) | first) as $init
   | ($events | map(select(.type == "system")) | first) as $sys
@@ -3114,7 +3143,7 @@ show_turns() {
     (.model // "unknown") as $model
     | turns_of | (if $which == "last" then [last] else . end)[]
     | [(.model // $model), .effort, .question, .answer, (.is_error // false),
-       .cost_usd, .duration_ms, .usage.input_tokens, .usage.output_tokens]
+       .cost_usd, .duration_ms, (.usage | all_input), .usage.output_tokens]
     | map((. // "" | tostring | clean) + "\u0000") | add' "$file")
   # More than one turn at a terminal: one less over all of them, not the
   # renderer's own pager once per turn (writing to a pipe, it only renders).
@@ -3168,6 +3197,158 @@ show_turn() {
   printf '\n'
 }
 
+# ---------------------------------------------------------------------------
+# Usage log: a line in USAGE_LOG for every request, answered or not
+# ---------------------------------------------------------------------------
+REQUEST_START="" # when the running request began (microseconds); empty with none
+REQUEST_MS=""    # how long it took, from starting claude until it ended
+
+# A line of the log, from what the callers know ($start, $status, ...)
+# shellcheck disable=SC2016 # jq program
+USAGE_LINE_JQ='
+  def usage_line($time; $status; $model; $effort; $usage; $ms; $claude_ms; $cost; $id):
+    {time: $time, status: $status, model: $model, effort: $effort,
+     input_tokens: ($usage | all_input), output_tokens: $usage.output_tokens,
+     uncached_input_tokens: $usage.input_tokens,
+     cache_write_tokens: $usage.cache_creation_input_tokens,
+     cache_read_tokens: $usage.cache_read_input_tokens,
+     duration_ms: $ms, claude_ms: $claude_ms, cost_usd: $cost, session_id: $id};'
+
+# The running request's line. The saved turn has the exact numbers; with none
+# (interrupted, or claude failed) they are those of the messages that came, as far
+# as they came, and there is no cost.
+# shellcheck disable=SC2016 # jq program
+USAGE_REQUEST_JQ="${SESSION_TURNS_JQ}${USAGE_LINE_JQ}"'
+  def count(f): [.[] | f | numbers] | if length > 0 then add else null end;
+  def given: if . == "" then null else . end;
+  [inputs | fromjson? | objects] as $events
+  | ($events | map(select(.type == "system" and .subtype == "init")) | first) as $init
+  | ($saved | first | .turns? // [] | last) as $turn
+  | (reduce $events[] as $e ({at: {}, seen: {}};
+       ($e.parent_tool_use_id // "") as $by
+       | if $e.type == "stream_event" and $e.event.type == "message_start" and $e.event.message.id then
+           .at[$by] = $e.event.message.id | .seen[$e.event.message.id] = ($e.event.message.usage // {})
+         elif $e.type == "stream_event" and $e.event.type == "message_delta" and .at[$by] then
+           .seen[.at[$by]] += ($e.event.usage // {} | with_entries(select(.value | type == "number")))
+         elif $e.type == "assistant" and $e.message.id then
+           .seen[$e.message.id] = (($e.message.usage // {}) + (.seen[$e.message.id] // {}))
+         else . end)
+     | [.seen[]]
+     | {input_tokens: count(.input_tokens), output_tokens: count(.output_tokens),
+        cache_creation_input_tokens: count(.cache_creation_input_tokens),
+        cache_read_input_tokens: count(.cache_read_input_tokens)}) as $came
+  | usage_line($start | todate; $status; $turn.model // $init.model // ($model | given);
+      $effort | given; $turn.usage // $came; $ms; $turn.duration_ms; $turn.cost_usd;
+      $init.session_id // ($id | given))'
+
+# The lines for the turns of saved sessions, from before there was a log. When they
+# began and the time claude took to start are not known.
+# shellcheck disable=SC2016 # jq program
+USAGE_IMPORT_JQ="${SESSION_TURNS_JQ}${USAGE_LINE_JQ}"'
+  inputs | . as $s | turns_of | with_totals[]
+  | select(.timestamp | type == "string")
+  | usage_line(.timestamp; if .is_error == true then "error" else "ok" end;
+      .model // $s.model; .effort; .usage; .duration_ms; .duration_ms; .cost_usd; $s.session_id)
+    + {imported: true}'
+
+# Start the log, if there is none, with what the saved sessions hold. Made
+# beside it and linked, so of two at once only one is kept, and it is whole.
+start_usage_log() {
+  local tmp="${USAGE_LOG}.tmp.$$" f
+  if [[ -e "$USAGE_LOG" ]]; then return 0; fi
+  session_files
+  (
+    umask 077
+    {
+      if ((${#SESSION_FILES[@]})); then
+        # One jq for all, or when a file is not JSON one for each
+        jq -n -c "$USAGE_IMPORT_JQ" "${SESSION_FILES[@]}" > "$tmp.in" 2> /dev/null \
+          || for f in "${SESSION_FILES[@]}"; do jq -n -c "$USAGE_IMPORT_JQ" "$f" 2> /dev/null || true; done > "$tmp.in"
+        jq -s -c 'sort_by(.time)[]' "$tmp.in"
+      fi
+    } > "$tmp" && ln "$tmp" "$USAGE_LOG"
+  ) 2> /dev/null || debug_log "usage log not started: $USAGE_LOG"
+  rm -f "$tmp" "$tmp.in" 2> /dev/null || true
+  return 0
+}
+
+# log_usage STATUS [SESSION_FILE]: add the running request (ok, error or
+# interrupted) to the log, once; SESSION_FILE when its turn was saved. Called in a
+# trap too, so it always returns 0.
+log_usage() {
+  local state="$1" saved="${2:-/dev/null}" ms="$REQUEST_MS" entry level
+  if [[ -z "$REQUEST_START" ]]; then return 0; fi
+  if [[ -z "$ms" ]]; then ms=$(((${EPOCHREALTIME/[.,]/} - REQUEST_START) / 1000)); fi
+  if [[ "$state" != ok && -z "$EFFORT" ]]; then read_effort_used; fi
+  shown_effort level
+  entry=$(jq -nRc --slurpfile saved "$saved" --argjson start "$((REQUEST_START / 1000000))" \
+    --arg status "$state" --arg model "$MODEL" --arg effort "$level" --argjson ms "$ms" \
+    --arg id "$CONV_SESSION_ID" "$USAGE_REQUEST_JQ" "$RAW_JSON" 2> /dev/null) || entry=""
+  REQUEST_START=""
+  if [[ -z "$entry" ]] || ! (
+    umask 077
+    printf '%s\n' "$entry" >> "$USAGE_LOG"
+  ) 2> /dev/null; then
+    printf 'claude-ask: could not record the usage in %s\n' "$USAGE_LOG" >&2
+  fi
+  return 0
+}
+
+# Eight NUL-terminated fields a row, the newest $limit requests, then an empty
+# record, then the totals per model and effort (most requests first) and of all.
+# A totals row has how many requests it counts in the time's place.
+# shellcheck disable=SC2016 # jq program
+USAGE_TABLE_JQ='
+  def sum(f): [.[] | f | numbers] | if length > 0 then add else null end;
+  def record: map((. // "" | tostring | gsub("'"$CONTROL_CHARS_RE"'"; "")) + "\u0000") | add;
+  def totals($model; $effort):
+    [length, $model, $effort, "", sum(.input_tokens), sum(.output_tokens),
+     sum(.duration_ms), sum(.cost_usd)];
+  [inputs | fromjson? | objects
+   | .model = (.model // "unknown" | tostring | sub("\\[.*$"; "") | sub("-[0-9]{8}$"; ""))
+   | .effort = (.effort // "" | tostring)] as $all
+  | ($all | reverse | .[:$limit][]
+     | [(.time | fromdateiso8601? // ""), .model, .effort, .status, .input_tokens,
+        .output_tokens, .duration_ms, .cost_usd]),
+    [range(8) | ""],
+    ($all | group_by([.model, .effort]) | sort_by(-length)[] | totals(.[0].model; .[0].effort)),
+    ($all | if length > 0 then totals("all"; "") else empty end)
+  | record'
+
+# show_usage LIMIT: --usage, a table of the newest requests and one of totals
+show_usage() {
+  local rows=() i first model level state used_in used_out took cost line totals=0
+  local -A names=()
+  start_usage_log
+  if [[ -s "$USAGE_LOG" ]]; then
+    mapfile -d '' -t rows < <(jq -nRj --argjson limit "$1" "$USAGE_TABLE_JQ" "$USAGE_LOG")
+  fi
+  if ((${#rows[@]} <= 8)); then
+    echo "No usage recorded yet." >&2
+    return 1
+  fi
+  printf '%-16s  %-14s  %-6s  %7s  %7s  %8s  %9s\n' Time Model Effort Input Output Took Cost
+  for ((i = 0; i + 7 < ${#rows[@]}; i += 8)); do
+    first="${rows[i]}" model="${rows[i + 1]}" level="${rows[i + 2]}" state="${rows[i + 3]}"
+    if [[ -z "$model" ]]; then
+      totals=1
+      printf '\n%-16s  %-14s  %-6s  %7s  %7s  %8s  %9s\n' Requests Model Effort Input Output Took Cost
+      continue
+    fi
+    if [[ -z "${names[$model]:-}" ]]; then names[$model]=$(short_model_name "$model"); fi
+    fit_column model "${names[$model]}" 14
+    if ((!totals)) && [[ -n "$first" ]]; then printf -v first '%(%Y-%m-%d %H:%M)T' "$first"; fi
+    format_tokens used_in "${rows[i + 4]}"
+    format_tokens used_out "${rows[i + 5]}"
+    format_duration took "${rows[i + 6]%.*}"
+    format_cost cost "${rows[i + 7]}"
+    if [[ "$state" == ok ]]; then state=""; fi
+    printf -v line '%-16s  %s  %-6s  %7s  %7s  %8s  %9s  %s' "$first" "$model" "${level:--}" \
+      "${used_in:--}" "${used_out:--}" "${took:--}" "${cost:--}" "$state"
+    printf '%s\n' "${line%"${line##*[![:space:]]}"}"
+  done
+}
+
 if [[ -n "$DELETE_SESSION" ]]; then
   delete_session "$DELETE_SESSION"
   exit
@@ -3175,6 +3356,11 @@ fi
 if [[ -n "$PRUNE_AGE" ]]; then
   prune_sessions "$PRUNE_AGE"
   exit
+fi
+
+if [[ "$SHOW_USAGE" -eq 1 ]]; then
+  show_usage "$USAGE_LIMIT" || exit 1
+  exit 0
 fi
 
 if [[ "$SHOW_HISTORY" -eq 1 ]]; then
@@ -3356,6 +3542,7 @@ cleanup() {
   fi
   if ((CURSOR_MOVES)); then printf '\e[?25h' >&"$BAR_FD"; fi # ensure cursor visible
   if [[ -n "$CLAUDE_PID" ]]; then kill "$CLAUDE_PID" 2> /dev/null || true; fi
+  log_usage interrupted # when it was still running
   stop_stream_jq
   # The intr key, if the chat prompt had it undefined
   if [[ -n "${CHAT_STTY:-}" ]]; then stty "$CHAT_STTY" 2> /dev/null || true; fi
@@ -3562,7 +3749,7 @@ LAST_MODEL_FOR=""
 # there is one, and save the turn. Returns 0, 1 when claude failed, or 130
 # when the answer was interrupted (chat mode only).
 ask_once() {
-  local q="$1" line claude_status=0 saved_file total
+  local q="$1" line claude_status=0 saved_file total turn_file=""
   local claude_args=(--output-format stream-json --verbose --include-partial-messages -p)
   # First, so a --settings among CLAUDE_ARGS comes later and wins
   if ((!FULL)); then claude_args+=(--strict-mcp-config --settings '{"disableAllHooks":true}'); fi
@@ -3579,6 +3766,7 @@ ask_once() {
   if [[ -n "$MODEL" ]]; then claude_args+=(--model "$MODEL"); fi
   claude_args+=("${CLAUDE_ARGS[@]}")
 
+  start_usage_log
   ANSWER_STREAMED=1
   : > "$RAW_JSON"
   : > "$CLAUDE_STDERR"
@@ -3597,6 +3785,8 @@ ask_once() {
   # The question goes in on stdin, so one starting with "-" is never read as
   # an option (and it stays out of the process list).
   debug_log "asking: resume=${CONV_SESSION_ID:-none} effort=${EFFORT:-default} model=${MODEL:-default} question_len=${#q}"
+  REQUEST_MS=""
+  REQUEST_START="${EPOCHREALTIME/[.,]/}"
   exec {CLAUDE_FD}< <(
     restore_locale
     "$CLAUDE_BIN" "${claude_args[@]}" <<< "$q" 2> "$CLAUDE_STDERR"
@@ -3614,6 +3804,7 @@ ask_once() {
   if ((TURN_INTERRUPTED)); then kill "$CLAUDE_PID" 2> /dev/null || true; fi
   wait "$CLAUDE_PID" || claude_status=$?
   CLAUDE_PID=""
+  REQUEST_MS=$(((${EPOCHREALTIME/[.,]/} - REQUEST_START) / 1000))
   debug_log "claude exited: status=$claude_status stream_status=$status interrupted=$TURN_INTERRUPTED"
 
   if [[ "$STREAM_OUTPUT" -eq 1 ]]; then render_flush; fi
@@ -3623,6 +3814,7 @@ ask_once() {
   if ((TURN_INTERRUPTED)); then
     printf '%s\n%s(interrupted)%s\n' "$CLEAR_BELOW" "$FG_DIM" "$RST" >&"$BAR_FD"
     STATUS_BAR_VISIBLE=0
+    log_usage interrupted
     if [[ -n "$answer_text" ]]; then
       LAST_ANSWER="$answer_text"
       LAST_ANSWER_NOTE="(partial: interrupted)"
@@ -3645,6 +3837,7 @@ ask_once() {
   # one -r restored (not one asked for) is retried with it at once.
   if [[ "$api_error" == "model_not_found" ]]; then
     local bad_model="$MODEL" retry="$MODEL_RESTORED"
+    log_usage error
     MODEL="$MODEL_GOOD"
     MODEL_RESTORED=0
     show_final_status_bar
@@ -3662,10 +3855,11 @@ ask_once() {
     CONV_SESSION_ID="$session_id"
     if [[ -s "$RAW_JSON" ]] && saved_file=$(save_session "$RAW_JSON" "$q" "$CONV_FILE"); then
       CONV_FILE="$saved_file"
+      turn_file="$saved_file"
       local fields=()
       # The stream reports running totals: the bar shows what this turn added
-      mapfile -t fields < <(jq -r "${CONV_ANSWER_JQ}"'.turn_count, (.cost_usd // ""),
-        (.turns[-1] | (.cost_usd // ""), (.usage.input_tokens // ""), (.usage.output_tokens // "")),
+      mapfile -t fields < <(jq -r "${ALL_INPUT_JQ}${CONV_ANSWER_JQ}"'.turn_count, (.cost_usd // ""),
+        (.turns[-1] | (.cost_usd // ""), (.usage | all_input // ""), (.usage.output_tokens // "")),
         last_answer_uuid, has_answer' "$CONV_FILE")
       CONV_TURNS="${fields[0]:-1}"
       CONV_COST="${fields[1]:-}"
@@ -3682,6 +3876,11 @@ ask_once() {
   fi
   if [[ "$status" == "done" ]]; then read_effort_used; fi
   show_final_status_bar
+  if [[ "$status" == "done" && "$claude_status" -eq 0 ]]; then
+    log_usage ok "$turn_file"
+  else
+    log_usage error "$turn_file"
+  fi
   if [[ -n "$denied_tools" ]]; then
     printf 'claude-ask: not permitted: %s\n' "$denied_tools" >&2
   fi

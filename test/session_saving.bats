@@ -173,9 +173,9 @@ real_turns() {
   clean=$(printf '%s' "$output" | strip_ansi)
   local finals
   finals=$(grep -a 'done' <<< "$clean")
-  [[ "$(head -1 <<< "$finals")" == *"in:2 out:221"* ]]
+  [[ "$(head -1 <<< "$finals")" == *"in:2.0k out:221"* ]]
   [[ "$(head -1 <<< "$finals")" == *'$0.0063'* ]]
-  [[ "$(tail -1 <<< "$finals")" == *"in:2 out:6"* ]]
+  [[ "$(tail -1 <<< "$finals")" == *"in:2.0k out:6"* ]]
   [[ "$(tail -1 <<< "$finals")" == *'$0.0005'* ]]
   [[ "$clean" == *'turn 2 | $0.0068 total'* ]]
 }
@@ -191,7 +191,7 @@ real_turns() {
   [ "$(jq -c '.usage.output_tokens' "$f")" = "230" ]
   # --session replays each turn's own
   run "$SCRIPT_PATH" --no-pager --session first
-  [[ "$(printf '%s' "$output" | strip_ansi)" == *"in:2 out:6"* ]]
+  [[ "$(printf '%s' "$output" | strip_ansi)" == *"in:2.0k out:6"* ]]
 }
 
 @test "a total that goes down starts again: no negative numbers" {
