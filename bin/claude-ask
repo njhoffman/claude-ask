@@ -3009,7 +3009,7 @@ RUN_DIR=$(mktemp -d "${run_dir_base}/claude-ask.XXXXXX")
 
 CLAUDE_PID=""
 
-# shellcheck disable=SC2317 # called by trap
+# shellcheck disable=SC2317,SC2329 # called by trap
 cleanup() {
   debug_log "cleanup called"
   # Clear any lingering status bar below content
@@ -3026,7 +3026,7 @@ cleanup() {
 # Ctrl-C: in a chat it stops the answer being streamed (or clears the prompt
 # line) and the chat goes on; otherwise it ends the run like before
 TURN_INTERRUPTED=0
-# shellcheck disable=SC2317 # called by trap
+# shellcheck disable=SC2317,SC2329 # called by trap
 on_interrupt() {
   TURN_INTERRUPTED=1
   if [[ "$INTERACTIVE" -eq 1 ]]; then
@@ -3718,7 +3718,7 @@ chat_inputrc() {
 # the prompt line before running it and redraws it after, so the list
 # takes that line.
 CHAT_TAB_LITERAL=0
-# shellcheck disable=SC2317 # called by readline (bind -x)
+# shellcheck disable=SC2317,SC2329 # called by readline (bind -x)
 chat_tab() {
   # It runs inside chat_loop's "IFS= read", so IFS is empty here
   local IFS=$' \t\n'
@@ -3741,7 +3741,7 @@ chat_tab() {
 # (chat_read), so Ctrl-C reaches readline as a key: a trapped SIGINT does
 # not end read -e, which kept reading until Enter.
 CHAT_PROMPT_SHOWN=""
-# shellcheck disable=SC2317 # called by readline (bind -x)
+# shellcheck disable=SC2317,SC2329 # called by readline (bind -x)
 chat_ctrl_c() {
   printf '%s%s^C\n' "$CHAT_PROMPT_SHOWN" "$READLINE_LINE" >&2
   READLINE_LINE=""

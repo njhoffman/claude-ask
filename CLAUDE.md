@@ -13,7 +13,8 @@ through a pager with a themed status bar redrawn just below the streamed text
   bash cannot trap: `pty_run.py` puts them back, and elsewhere use `env --default-signal`.
   `bats test/<file>.bats` runs one file, `bats -f REGEX test/<file>.bats` one test.
 - `just lint` runs shellcheck on the script, the bash completion, `scripts/` and the
-  test helpers. CI's shellcheck is older than a current one and reports less.
+  test helpers. CI's shellcheck is older than a current one and reports less;
+  a function only a trap or `bind -x` calls needs `disable=SC2317,SC2329` for both.
 - `just smoke` tries the real `claude` (a few haiku requests); never run by
   `just test` or CI.
 - `just install` symlinks `bin/claude-ask` into `~/.local/bin` and writes what

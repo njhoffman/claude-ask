@@ -16,7 +16,7 @@ Reviewed: 2026-12-31
   `just test` through). parallel leaves SIGINT alone (its jobs only ignore SIGALRM), so look at
   how the interrupt reaches the chat under parallel: process groups, or which pty is the
   controlling terminal.
-- [~] **`just lint` fails with shellcheck 0.11** (p2) [chore] (added 2026-12-31)
+- [x] **`just lint` fails with shellcheck 0.11** (p2) [chore] (added 2026-12-31) (done 2026-12-31 04:30)
   Four SC2329 notes ("function is never invoked") in `bin/claude-ask`, near lines 3013, 3030,
   3722 and 3745. CI's older shellcheck does not have the check, so only local runs fail. Confirm
   each is called indirectly (`bind -x`, traps) and disable SC2329 there, or remove it if dead.
