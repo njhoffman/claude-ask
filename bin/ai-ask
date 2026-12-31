@@ -311,7 +311,7 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-AI_ASK_VERSION="0.23.0"
+AI_ASK_VERSION="0.23.1"
 print_version() {
   printf 'ai-ask %s\n' "$AI_ASK_VERSION"
 }
@@ -1222,14 +1222,14 @@ function __ai_ask_setting
     test -n "$file"; or set file $HOME/.config
     set file $file/ai-ask/config
     test -r "$file"; or return 0
-    string match -r -g "^\s*$argv[1]\s*=\s*(.*\S)" <$file | tail -n 1 | string trim -c "\"'"
+    string replace -rf "^\s*$argv[1]\s*=\s*(.*\S)\s*\$" '$1' <$file | tail -n 1 | string trim -c "\"'"
 end
 
 # Who answers: --provider on the line, else the default
 function __ai_ask_who
     set -l name $AI_ASK_PROVIDER
     test -n "$name"; or set name (__ai_ask_setting provider)
-    switch (path basename -- (commandline -opc)[1])
+    switch (string replace -r '.*/' '' -- (commandline -opc)[1])
         case claude-ask
             set name claude
         case groq-ask
@@ -4431,9 +4431,9 @@ GROQ_STREAM_JQ='
            elif $data.error then failed($data.error.message // "unknown error"; $data.error.code // "")
            else .data = $data | chunk end
        elif $line | startswith("curl ") then
-         ($line | capture("^curl (?<http>[0-9]+) (?<exit>[0-9]+) ?(?<why>.*)$")) as $end
-         | .http = ($end.http | tonumber)
-         | if $end.exit != "0" then .curl = (if $end.why == "" then "curl failed (\($end.exit))" else $end.why end) else . end
+         ($line | capture("^curl (?<http>[0-9]+) (?<exit>[0-9]+) ?(?<why>.*)$")) as $ended
+         | .http = ($ended.http | tonumber)
+         | if $ended.exit != "0" then .curl = (if $ended.why == "" then "curl failed (\($ended.exit))" else $ended.why end) else . end
        else .body += $line + "\n" end;
      .out[])'
 

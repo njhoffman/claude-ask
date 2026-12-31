@@ -320,6 +320,18 @@ fish_complete() {
   [[ "$output" == *bash* && "$output" == *fish* ]]
 }
 
+@test "fish: the models are the config file's provider's, and nothing is printed on stderr" {
+  command -v fish > /dev/null || skip "fish is not installed"
+  mkdir -p "$XDG_CONFIG_HOME/ai-ask"
+  local setting
+  for setting in 'provider=groq' ' provider = "groq"  '; do
+    echo "$setting" > "$XDG_CONFIG_HOME/ai-ask/config"
+    run --separate-stderr fish --no-config -c 'source $argv[1]; complete -C"$argv[2]"' "$FISH_COMP" "ai-ask -m "
+    [[ "$output" == *openai/gpt-oss-120b* && "$output" != *opus* ]]
+    [ -z "$stderr" ]
+  done
+}
+
 @test "fish: session names newest first, and the question gets no file names" {
   command -v fish > /dev/null || skip "fish is not installed"
   session old-one 30

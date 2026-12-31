@@ -6,6 +6,14 @@ All notable changes to ai-ask (claude-ask until 0.23.0) are recorded here, in th
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-31
+
+### Fixed
+
+- Groq works with jq 1.6 (Ubuntu 22.04), where every request failed.
+- The fish completion works with fish 3.3, where Tab printed errors and the config
+  file was not read.
+
 ## [0.23.0] - 2026-12-31
 
 ### Changed
