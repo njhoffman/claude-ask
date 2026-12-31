@@ -73,7 +73,8 @@ question or an answer, in any case and taken literally, with their `--history`
 numbers, so `--session N` opens one. `--delete ID|N` and `--prune AGE` (`30d`,
 `8w`, `12h`; a plain number is days, counted from the session's saved time) list
 what they would remove and ask first. Deleted sessions cannot be recovered. With
-no terminal to ask at they refuse unless given `--force`.
+no terminal to ask at they refuse unless given `--force`. `--save-raw` also keeps
+`claude`'s JSON stream, as `NAME.jsonl` beside the session's `NAME.json`.
 
 ## Passing options to claude
 
@@ -98,7 +99,11 @@ rendered as it completes, since `nvcat` prints nothing until its input ends, so 
 long list or code block appears when it closes. Blocks that finish while the
 renderer is still busy go through together, so text can come in bursts when it
 arrives quickly (`CLAUDE_ASK_RENDER_EVERY`, in milliseconds, sets the time between
-runs).
+runs). `--no-stream` shows only the status bar until the answer is complete, then
+renders it all at once.
+
+`--demo-output` streams made-up answers and `--demo-themes` shows the status bar in
+every theme; neither calls `claude`.
 
 ## Pipes and files
 
