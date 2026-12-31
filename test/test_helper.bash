@@ -33,7 +33,7 @@ common_setup() {
   export CLAUDE_ASK_FORCE_TTY=1
   # VISUAL comes before the EDITOR a test sets, and would open the real editor
   unset NO_COLOR VISUAL CLAUDE_ASK_COLORS CLAUDE_ASK_ARGS
-  unset CLAUDE_ASK_EFFORT CLAUDE_ASK_MODEL
+  unset CLAUDE_ASK_EFFORT CLAUDE_ASK_MODEL CLAUDE_ASK_FULL
   export COLORTERM=truecolor
   exec < /dev/null
   # Never the real tmux session the suite may run in, nor the clipboard

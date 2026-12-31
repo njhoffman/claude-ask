@@ -59,6 +59,12 @@ the model, the turn is not saved and `claude-ask` goes back to the last model
 that answered (or the default); a model `-r` restored is then retried with
 the default.
 
+`claude` is started without your hooks and MCP servers, which can take longer to start
+than the answer does. `--full` starts it with them, for a question that needs an MCP
+server's tools, and `CLAUDE_ASK_FULL=1` always does. A saved session does not remember
+it: give `--full` again with `-r`. A `--settings` of your own (`--claude-arg`) replaces the one
+that turns the hooks off, so they run.
+
 Options with a value also take `--option=VALUE`, and short flags can be bundled
 (`-ir`, `-ie high`). While a tool or a background agent runs, a row under the
 counts names it (`Bash: git status`, `agent: ...`); tools `claude` was not permitted to use are listed after
@@ -117,6 +123,8 @@ Switches:
       --pager=CMD          Pager for the answer, run with bash -c (default:
                            nvcat --pager less)
       --no-pager           Print the answer as plain text
+      --full               Start claude with your hooks and MCP servers, which
+                           is slower
       --no-stream          Show only the status bar until the answer is complete
       --save-raw           Also save claude's raw JSON stream, as NAME.jsonl
       --history[=N]        List saved sessions, or only the newest N
@@ -151,6 +159,7 @@ Environment:
                                 shell
   CLAUDE_ASK_EFFORT             The default effort level
   CLAUDE_ASK_MODEL              The default model
+  CLAUDE_ASK_FULL               When set and not 0, --full is the default
   CLAUDE_ASK_PAGER              The default pager command (default: nvcat
                                 --pager less)
   CLAUDE_ASK_COLORS             Color depth (truecolor, 256, 16, none; default:

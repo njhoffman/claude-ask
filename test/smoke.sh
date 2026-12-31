@@ -9,7 +9,7 @@ script="${CLAUDE_ASK_SMOKE_SCRIPT:-$root/bin/claude-ask}"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export SESSION_DIR="$work/sessions" XDG_STATE_HOME="$work/state"
-unset CLAUDE_ASK_ARGS CLAUDE_ASK_MODEL CLAUDE_ASK_EFFORT
+unset CLAUDE_ASK_ARGS CLAUDE_ASK_FULL CLAUDE_ASK_MODEL CLAUDE_ASK_EFFORT
 failed=0
 
 check() {

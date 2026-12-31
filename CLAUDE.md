@@ -190,6 +190,9 @@ through a pager with a themed status bar redrawn just below the streamed text
   nothing runs) plus `CLAUDE_CLI_ARGS` (`--claude-arg`). Each turn saves
   `claude_args`; `resume_session` restores them when none are given, and says so.
   They go last on the command line, and what claude-ask sets itself is refused.
+- **Hooks and MCP servers**: unless `FULL` (`--full`, `CLAUDE_ASK_FULL`), `ask_once` passes
+  `--strict-mcp-config` and `--settings` with `disableAllHooks`, before `CLAUDE_ARGS`. Not
+  saved with a session. Not `--safe-mode`: that drops CLAUDE.md and skills too.
 - **Colors**: the palette is written in 24-bit; `COLOR_DEPTH` (from
   `CLAUDE_ASK_COLORS`, `NO_COLOR`, `COLORTERM`, `TERM`) makes `recolor` rewrite
   the variables. `common_setup` sets `COLORTERM=truecolor`.

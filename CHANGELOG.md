@@ -6,6 +6,19 @@ All notable changes to claude-ask are recorded here, in the
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-31
+
+### Added
+
+- `--full`, and `CLAUDE_ASK_FULL=1` to make it the default: start `claude` with your hooks
+  and MCP servers.
+
+### Changed
+
+- `claude` now starts without hooks and MCP servers, so an answer begins sooner (6 seconds
+  in place of 22 in one setup). Tools from MCP servers need `--full`, and so does a hook that
+  guards or logs what `claude` does.
+
 ## [0.18.0] - 2026-12-31
 
 ### Added
