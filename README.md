@@ -111,8 +111,10 @@ Switches:
   -r, --resume[=ID|N]      Continue the newest saved session, or the one named
   -e, --effort=LEVEL       Effort (thinking) level (low, medium, high, xhigh,
                            max; default: claude's own)
-  -m, --model=MODEL        Model alias or full name (opus, sonnet, haiku, fable;
-                           default: claude's own)
+  -m, --model=MODEL        Model alias or full name; with no value, lists them
+                           (opus, sonnet, haiku, fable; default: claude's own)
+      --refresh            Get claude's list of models, for --model and
+                           completion, and print it
   -y, --yank               Copy the answer, or with no question the last saved
                            one
   -Y, --yank-code[=N]      Copy the answer's code blocks, or only block N
@@ -186,6 +188,7 @@ Files:
   ~/.local/share/claude-ask/sessions/    Saved sessions, one JSON file each
   ~/.local/share/claude-ask/usage.jsonl  What each request used, one JSON line
                                          each
+  ~/.cache/claude-ask/models.tsv         The models --refresh found
   ~/.local/state/claude-ask/history      Questions, for the prompt's up arrow
 
 Examples:
@@ -211,6 +214,14 @@ numbers, so `--session N` opens one. `--delete ID|N` and `--prune AGE` (`30d`,
 what they would remove and ask first. Deleted sessions cannot be recovered. With
 no terminal to ask at they refuse unless given `--force`. `--save-raw` also keeps
 `claude`'s JSON stream, as `NAME.jsonl` beside the session's `NAME.json`.
+
+## Models
+
+`claude-ask --refresh` gets the models `claude` offers your account, each with its name and
+description, prints them and saves them in `~/.cache/claude-ask/models.tsv`. It takes a few
+seconds and asks no model anything, so it costs nothing. From then on `claude-ask --model`
+with no value lists them, and completion offers them after `--model` and `--model=`. Before
+the first `--refresh` both know only the aliases. Run it again when there are new models.
 
 ## Usage
 

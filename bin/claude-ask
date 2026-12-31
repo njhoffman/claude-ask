@@ -59,6 +59,10 @@ export LC_NUMERIC=C
 THEME="minimal"
 THEMES=(minimal bubbles powerline)
 MODEL_ALIASES=(opus sonnet haiku fable)
+# What --refresh saves: a model a line, its name for --model, its title and its
+# description, with tabs between. The completions read it too.
+MODELS_FILE="${XDG_CACHE_HOME:-$HOME/.cache}/claude-ask/models.tsv"
+REFRESH=0
 # nvcat renders Markdown with Neovim; it pages with less only when writing to
 # a terminal, so while streaming (output read back through a pipe) it prints
 PAGER_CMD="${CLAUDE_ASK_PAGER:-nvcat --pager less}"
@@ -131,7 +135,7 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-CLAUDE_ASK_VERSION="0.20.0"
+CLAUDE_ASK_VERSION="0.21.0"
 print_version() {
   printf 'claude-ask %s\n' "$CLAUDE_ASK_VERSION"
 }
@@ -154,7 +158,8 @@ help_switches() {
   "$1" -i --interactive none - - - "Keep the chat open after answering the question"
   "$1" -r --resume opt "ID|N" sessions - "Continue the newest saved session, or the one named"
   "$1" -e --effort req LEVEL effort - "Effort (thinking) level ($EFFORT_LEVELS; default: claude's own)"
-  "$1" -m --model req MODEL model - "Model alias or full name (${models// /, }; default: claude's own)"
+  "$1" -m --model req MODEL model - "Model alias or full name; with no value, lists them (${models// /, }; default: claude's own)"
+  "$1" - --refresh none - - all "Get claude's list of models, for --model and completion, and print it"
   "$1" -y --yank none - - "-Y --yank-code" "Copy the answer, or with no question the last saved one"
   "$1" -Y --yank-code opt N - "-y --yank" "Copy the answer's code blocks, or only block N"
   "$1" - --split opt DIR split --popup "Run in a new tmux pane (h, v, auto; default: auto)"
@@ -256,6 +261,7 @@ help_environment() {
 help_files() {
   "$1" "~/.local/share/claude-ask/sessions/" "Saved sessions, one JSON file each"
   "$1" "~/.local/share/claude-ask/usage.jsonl" "What each request used, one JSON line each"
+  "$1" "~/.cache/claude-ask/models.tsv" "The models --refresh found"
   "$1" "~/.local/state/claude-ask/history" "Questions, for the prompt's up arrow"
 }
 help_examples() {
@@ -436,6 +442,17 @@ usage_topic() {
   local -a TOPIC=() TOPIC_EXAMPLES=()
   local TOPIC_USAGE=""
   help_topics find_topic
+  # A model --refresh found, unless the word is another kind of value
+  if [[ "${TOPIC[0]:-model}" == model ]]; then
+    local -a MODEL_VALUES MODEL_TITLES MODEL_TEXTS
+    load_models
+    for i in "${!MODEL_VALUES[@]}"; do
+      if [[ "${MODEL_VALUES[i]}" != "$1" || -z "${MODEL_TITLES[i]}" ]]; then continue; fi
+      TOPIC=(model "$1" "${MODEL_TITLES[i]}${MODEL_TEXTS[i]:+: ${MODEL_TEXTS[i]}}"
+        "${TOPIC[3]:-One of the models claude listed at the last claude-ask --refresh. This name always means this one, where an alias like opus moves on to newer versions.}")
+      if [[ "$1" == default ]]; then TOPIC[3]="The model claude uses when none is asked for. Give it to go back to that when CLAUDE_ASK_MODEL or a resumed session has another."; fi
+    done
+  fi
   if ((${#TOPIC[@]} == 0)); then
     echo "Error: no help page for \"$1\"; claude-ask --help lists the values that have one" >&2
     return 1
@@ -527,6 +544,78 @@ values_of() {
   help_topics add_value
 }
 
+# load_models: MODEL_VALUES, MODEL_TITLES and MODEL_TEXTS from MODELS_FILE, or
+# without one the aliases, which have no title
+load_models() {
+  local value title text
+  MODEL_VALUES=() MODEL_TITLES=() MODEL_TEXTS=()
+  if [[ -r "$MODELS_FILE" ]]; then
+    while IFS=$'\t' read -r value title text; do
+      if [[ -z "$value" ]]; then continue; fi
+      MODEL_VALUES+=("$value")
+      MODEL_TITLES+=("$title")
+      MODEL_TEXTS+=("$text")
+    done < "$MODELS_FILE"
+  fi
+  if ((${#MODEL_VALUES[@]})); then return 0; fi
+  local VALUES_KIND
+  local -a VALUES_OF VALUES_TEXT
+  values_of model
+  MODEL_VALUES=("${VALUES_OF[@]}")
+  MODEL_TEXTS=("${VALUES_TEXT[@]}")
+  MODEL_TITLES=("${VALUES_OF[@]/*/}")
+}
+
+# --model with no value: the models, one a line, and to stderr where they are from
+print_models() {
+  local i value_width=0 title_width=0
+  local -a MODEL_VALUES MODEL_TITLES MODEL_TEXTS
+  load_models
+  for i in "${!MODEL_VALUES[@]}"; do
+    if ((${#MODEL_VALUES[i]} > value_width)); then value_width=${#MODEL_VALUES[i]}; fi
+    if ((${#MODEL_TITLES[i]} > title_width)); then title_width=${#MODEL_TITLES[i]}; fi
+  done
+  for i in "${!MODEL_VALUES[@]}"; do
+    if ((title_width)); then
+      printf '%-*s  %-*s  %s\n' "$value_width" "${MODEL_VALUES[i]}" "$title_width" "${MODEL_TITLES[i]}" "${MODEL_TEXTS[i]}"
+    else
+      printf '%-*s  %s\n' "$value_width" "${MODEL_VALUES[i]}" "${MODEL_TEXTS[i]}"
+    fi
+  done
+  if ((REFRESH)); then return 0; fi
+  if ((title_width)); then
+    echo "claude-ask: as of the last --refresh, which updates this list" >&2
+  else
+    echo "claude-ask: only the aliases; claude-ask --refresh gets all of claude's models" >&2
+  fi
+}
+
+# --refresh: save the models claude offers this account. It lists them in its
+# answer to the request a program using it starts with, which asks no model
+# anything. The old list stays when that fails.
+refresh_models() {
+  local tmp="$MODELS_FILE.tmp.$$" limit=() found=""
+  if command -v timeout > /dev/null 2>&1; then limit=(timeout 60); fi
+  found=$("${limit[@]}" "$CLAUDE_BIN" -p --input-format stream-json --output-format stream-json --verbose \
+    --strict-mcp-config --settings '{"disableAllHooks":true}' \
+    <<< '{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}' \
+    | jq -rR 'def field: (. // "") | tostring | gsub("[[:cntrl:]]+"; " ");
+        fromjson? | objects | select(.type == "control_response") | .response.response.models[]?
+        | select(.value | type == "string" and test("^[^[:space:][:cntrl:]]+$"))
+        | [.value, (.displayName | field | if . == "" then "-" else . end), (.description | field)]
+        | join("\t")') || true
+  if [[ -z "$found" ]]; then
+    echo "claude-ask: $CLAUDE_BIN gave no list of models; the saved one is unchanged" >&2
+    return 1
+  fi
+  if ! { mkdir -p "${MODELS_FILE%/*}" && printf '%s\n' "$found" > "$tmp" && mv -f "$tmp" "$MODELS_FILE"; }; then
+    rm -f "$tmp" 2> /dev/null || true
+    echo "claude-ask: could not save the models in $MODELS_FILE" >&2
+    return 1
+  fi
+  print_models
+}
+
 # short_text OUT DESCRIPTION: without the values and default in parentheses,
 # which the lists offer themselves
 short_text() {
@@ -551,7 +640,7 @@ bash_switch() {
 }
 # shellcheck disable=SC2016 # code for the completion script
 print_bash_completion() {
-  local BASH_OPTIONS="" BASH_AFTER_EQUALS="" BASH_AFTER_WORD="" kind
+  local BASH_OPTIONS="" BASH_AFTER_EQUALS="" BASH_AFTER_WORD="" kind models=""
   local -a VALUES_OF VALUES_TEXT all=()
   local VALUES_KIND
   help_switches bash_switch
@@ -571,6 +660,12 @@ _claude_ask_sessions() {
     name="${f##*/}"
     printf '%s\n' "${name%.json}"
   done
+}
+
+# The models claude-ask --refresh found, else the ones given
+_claude_ask_models() {
+  local file="${XDG_CACHE_HOME:-$HOME/.cache}/claude-ask/models.tsv"
+  if [[ -s "$file" ]]; then cut -f1 "$file"; else printf '%s\n' "$@"; fi
 }
 
 # _claude_ask_reply WORD CANDIDATE...: COMPREPLY from the candidates that
@@ -597,10 +692,17 @@ _claude_ask_values() {
 CLAUDE_ASK_COMPLETION
   for kind in "${HELP_KINDS[@]}"; do
     values_of "$kind"
+    if [[ "$kind" == model ]]; then
+      printf '    model)\n      mapfile -t names < <(_claude_ask_models %s)\n' "${VALUES_OF[*]}"
+      printf '      _claude_ask_reply "$2" "${names[@]}"\n      ;;\n'
+      models="${VALUES_OF[*]}"
+      continue
+    fi
     all+=("${VALUES_OF[@]}")
     printf '    %s) _claude_ask_reply "$2" %s ;;\n' "$kind" "${VALUES_OF[*]}"
   done
-  printf '    topics) _claude_ask_reply "$2" %s ;;\n' "${all[*]}"
+  printf '    topics)\n      mapfile -t names < <(_claude_ask_models %s)\n' "$models"
+  printf '      _claude_ask_reply "$2" %s "${names[@]}"\n      ;;\n' "${all[*]}"
   cat << 'CLAUDE_ASK_COMPLETION'
   esac
 }
@@ -720,7 +822,22 @@ CLAUDE_ASK_COMPLETION
     for i in "${!VALUES_OF[@]}"; do
       printf "    '%s:%s'\n" "${VALUES_OF[i]}" "${VALUES_TEXT[i]//\'/$q}"
     done
-    printf "  )\n  _describe -V -t %s '%s' values\n}\n\n" "$kind" "$kind"
+    printf '  )\n'
+    if [[ "$kind" == model ]]; then
+      cat << 'CLAUDE_ASK_COMPLETION'
+  # What claude-ask --refresh found, when it has been run
+  local file=${XDG_CACHE_HOME:-$HOME/.cache}/claude-ask/models.tsv line
+  local -a parts
+  if [[ -s $file ]]; then
+    values=()
+    for line in ${(f)"$(<$file)"}; do
+      parts=( "${(@ps:\t:)line}" )
+      values+=( "${parts[1]//:/\\:}:${parts[2]}${parts[3]:+: $parts[3]}" )
+    done
+  fi
+CLAUDE_ASK_COMPLETION
+    fi
+    printf "  _describe -V -t %s '%s' values\n}\n\n" "$kind" "$kind"
   done
   # The pages --help has: all of them, each kind in its own group
   printf '_claude-ask_topics() {\n  local ret=1\n'
@@ -786,6 +903,20 @@ CLAUDE_ASK_COMPLETION
   for kind in "${HELP_KINDS[@]}"; do
     values_of "$kind"
     printf 'function __claude_ask_%s\n' "$kind"
+    if [[ "$kind" == model ]]; then
+      cat << 'CLAUDE_ASK_COMPLETION'
+    # What claude-ask --refresh found, when it has been run
+    set -l file $XDG_CACHE_HOME
+    test -n "$file"; or set file $HOME/.cache
+    set file $file/claude-ask/models.tsv
+    if test -s "$file"
+        while read -l -d \t value title text
+            printf '%s\t%s: %s\n' $value $title "$text"
+        end < $file
+        return
+    end
+CLAUDE_ASK_COMPLETION
+    fi
     for i in "${!VALUES_OF[@]}"; do
       printf "    printf '%%s\\\\t%%s\\\\n' '%s' '%s'\n" "${VALUES_OF[i]}" "${VALUES_TEXT[i]//\'/\\\'}"
     done
@@ -843,6 +974,11 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -m | --model)
+      # Last, with no value and no question: which are there?
+      if [[ $# -le 2 && -z "${2:-}" && ${#POSITIONAL[@]} -eq 0 ]]; then
+        print_models
+        exit 0
+      fi
       if [[ $# -lt 2 || -z "$2" ]]; then
         echo "Error: $1 requires an argument" >&2
         exit 1
@@ -945,6 +1081,10 @@ while [[ $# -gt 0 ]]; do
         echo "Error: --history= takes a number from 1" >&2
         exit 1
       fi
+      shift
+      ;;
+    --refresh)
+      REFRESH=1
       shift
       ;;
     --usage)
@@ -1125,6 +1265,12 @@ require_cmds() {
   fi
 }
 require_cmds jq
+
+if ((REFRESH)); then
+  require_cmds "$CLAUDE_BIN"
+  refresh_models || exit 1
+  exit 0
+fi
 
 # A default pager that is not installed means plain text, not a failed run;
 # a --pager given on the command line is used as it is
@@ -2267,7 +2413,12 @@ chat_complete() {
     word="${BASH_REMATCH[2]}"
     case "${BASH_REMATCH[1]}" in
       /effort) IFS=" " read -ra cands <<< "${EFFORT_LEVELS//,/} default" ;;
-      /model) cands=("${MODEL_ALIASES[@]}" default) ;;
+      /model)
+        local -a MODEL_VALUES MODEL_TITLES MODEL_TEXTS
+        load_models
+        cands=("${MODEL_VALUES[@]}")
+        if [[ " ${cands[*]} " != *" default "* ]]; then cands+=(default); fi
+        ;;
       /theme) cands=("${THEMES[@]}") ;;
       /yank) cands=(code) ;;
     esac

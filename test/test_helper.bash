@@ -15,6 +15,7 @@ common_setup() {
   export SESSION_DIR="$TEST_TEMP_DIR/sessions"
   export XDG_RUNTIME_DIR="$TEST_TEMP_DIR/run"
   export XDG_STATE_HOME="$TEST_TEMP_DIR/state"
+  export XDG_CACHE_HOME="$TEST_TEMP_DIR/cache"
   export CLAUDE_CONFIG_DIR="$TEST_TEMP_DIR/claude"
   mkdir -p "$SESSION_DIR" "$XDG_RUNTIME_DIR"
   export CLAUDE_ASK_BIN="$STUB_DIR/claude"

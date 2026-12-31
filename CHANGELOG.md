@@ -6,6 +6,16 @@ All notable changes to claude-ask are recorded here, in the
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-31
+
+### Added
+
+- `--refresh` gets the names and descriptions of all the models `claude` offers you, and
+  prints them. It asks no model anything, so it costs nothing.
+- `--model` (or `-m`) with no value lists the models. The shell completions of `--model`
+  and `--help`, and Tab after `/model` in a chat, offer that list with its descriptions,
+  and `--help MODEL` has a page for each.
+
 ## [0.20.0] - 2026-12-31
 
 ### Added

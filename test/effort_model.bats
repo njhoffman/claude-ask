@@ -59,7 +59,7 @@ args_after() {
   run "$SCRIPT_PATH" -e
   [ "$status" -eq 1 ]
   [[ "$output" == *"-e requires an argument"* ]]
-  run "$SCRIPT_PATH" --model
+  run "$SCRIPT_PATH" "q" --model
   [ "$status" -eq 1 ]
   [[ "$output" == *"--model requires an argument"* ]]
 }

@@ -12,7 +12,13 @@
 #                          with exit 2, no output and "stub failure" on stderr
 #   CLAUDE_STUB_UNKNOWN_MODEL  a --model value the stub does not know: it
 #                          answers like claude (model_not_found.jsonl, exit 1)
+#   CLAUDE_STUB_MODELS     the models, as JSON, it lists to an initialize request
 question=$(cat)
+if [[ "$question" == *'"subtype":"initialize"'* && -n "${CLAUDE_STUB_MODELS:-}" ]]; then
+  printf '%s\n' "$@" > "${CLAUDE_STUB_ARGS:-/dev/null}"
+  printf '{"type":"control_response","response":{"subtype":"success","response":{"models":%s}}}\n' "$(jq -c . <<< "$CLAUDE_STUB_MODELS")"
+  exit 0
+fi
 if [[ -n "${CLAUDE_STUB_ARGS:-}" ]]; then
   printf '%s\n' "$@" > "$CLAUDE_STUB_ARGS"
 fi

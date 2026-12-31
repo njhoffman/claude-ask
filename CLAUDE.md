@@ -156,6 +156,11 @@ through a pager with a themed status bar redrawn just below the streamed text
   its turns and match `claude`'s last. `process_stream_line` shows them raw until
   `ask_once` reads the saved turn back for the final bar. Files without `totals` are
   put right by `with_totals` when they get a turn. `just smoke` checks this for real.
+- **Models**: `--refresh` (`refresh_models`) sends `claude` the stream-json `initialize`
+  control request, whose reply lists the models with no paid request, and saves
+  `MODELS_FILE`, tab-separated so the completions and `load_models` read it without `jq`.
+  The completion scripts read it when they run, and hold the aliases for when it is
+  missing. Help, man page and README text must not depend on it; only `--help MODEL` does.
 - **Usage log**: `ask_once` sets `REQUEST_START` and every way out of it calls `log_usage`
   (`cleanup` too, for a one-shot Ctrl-C), which adds one line to `USAGE_LOG` and clears
   it. Numbers come from the saved turn, else (`USAGE_REQUEST_JQ`) from the messages in the

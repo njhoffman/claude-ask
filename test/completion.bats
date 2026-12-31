@@ -160,7 +160,11 @@ help_options() {
   for kind in "${HELP_KINDS[@]}"; do
     values_of "$kind"
     [ "${#VALUES_OF[@]}" -ge 3 ]
-    grep -qF -- "$kind) _claude_ask_reply \"\$2\" ${VALUES_OF[*]} ;;" "$BASH_COMP"
+    if [[ "$kind" == model ]]; then
+      grep -qF -- "_claude_ask_models ${VALUES_OF[*]})" "$BASH_COMP"
+    else
+      grep -qF -- "$kind) _claude_ask_reply \"\$2\" ${VALUES_OF[*]} ;;" "$BASH_COMP"
+    fi
     grep -qF -- "'${VALUES_OF[0]}:${VALUES_TEXT[0]}'" "$ZSH_COMP"
   done
   values_of effort
