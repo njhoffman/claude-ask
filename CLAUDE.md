@@ -57,7 +57,12 @@ through a pager with a themed status bar redrawn just below the streamed text
   event, named `Search`, `Page`, `Find` and `Python`, which `tool_calls` counts for the turn and the
   usage log. A mark `【N†L1-L2】` cites the Nth thing the browser showed (searches count too), and
   arrives in pieces, so `cited` holds one back until it is whole. The model writes the arguments:
-  `tool` skips an event of the wrong shape, since a `jq` error would end the answer. Groq's docs give no price for tools
+  `tool` skips an event of the wrong shape, since a `jq` error would end the answer.
+- **Groq's speed and limits**: `GROQ_STREAM_JQ` joins words within 50ms (`show_ready`; `show_all`
+  before anything else is sent), since one event each cannot be shown as fast as they come. `chat_ask`
+  waits and asks once more when refused with "try again in" (`limit_wait`), up to `LIMIT_WAIT_MOST`.
+- **Long strings in bash**: `${x%$'\n'*}` in a loop took 40s on a 27 KB rendered answer; use `mapfile`
+  and go by lines, as `trim_blank_ends` does. Test speed with the real `nvcat` config, whose text is mostly escapes. Groq's docs give no price for tools
   (looked for 2026-12-31) and the response none either, so no cost is made up. On the free plan they worked.
 
 - **Status bar themes**: `--theme minimal|bubbles|powerline` (catppuccin mocha

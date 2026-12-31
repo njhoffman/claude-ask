@@ -129,6 +129,8 @@ another; `ai-ask -p groq --refresh` lists them with their prices.
   a long chat costs more per question. An interrupted answer is not part of what is sent.
 - A session stays with its provider. `-r` goes on with the newest session, whoever has it;
   `-p groq -r` with the newest one on Groq. In a chat `/provider groq` starts a new conversation.
+  A question refused for Groq's limit a minute is asked again after the wait Groq gives (Ctrl-C
+  ends it).
 - Which effort levels work depends on the model: `gpt-oss` takes `low`, `medium` and
   `high`. For one that takes none use `-e default`.
 - Groq reports tokens but no cost. The cost shown is worked out from its list of prices, which

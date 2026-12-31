@@ -44,7 +44,7 @@ common_setup() {
   unset NO_COLOR VISUAL AI_ASK_COLORS AI_ASK_ARGS
   unset AI_ASK_EFFORT AI_ASK_MODEL AI_ASK_FULL AI_ASK_PROVIDER
   # Never the real key: only test/stubs/curl may answer for Groq
-  unset GROQ_API_KEY CURL_STUB_FIXTURE CURL_STUB_HTTP CURL_STUB_EXIT CURL_STUB_DELAY CURL_STUB_MODELS
+  unset GROQ_API_KEY CURL_STUB_FIXTURE CURL_STUB_HTTP CURL_STUB_EXIT CURL_STUB_DELAY CURL_STUB_MODELS CURL_STUB_LIMITED
   export COLORTERM=truecolor
   # The names from before 0.23.0, which would be taken over
   for var in "${!CLAUDE_ASK_@}"; do unset "$var"; done

@@ -6,6 +6,20 @@ All notable changes to ai-ask (claude-ask until 0.23.0) are recorded here, in th
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-31
+
+### Added
+
+- In a chat, a question Groq refuses for its limit a minute is asked once more after the time
+  Groq says to wait, with a countdown. Ctrl-C ends the wait, and `/retry` asks it later. A wait
+  of more than two minutes is left to you.
+
+### Fixed
+
+- Long answers show as they arrive with a pager that colors its text. Before, a Groq answer
+  sent in 4.7s took 11.7s to show, and long answers from Claude were slowed too.
+- Groq's fastest answers no longer fall behind: words that arrive together are shown together.
+
 ## [0.24.1] - 2026-12-31
 
 ### Fixed

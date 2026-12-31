@@ -603,3 +603,18 @@ STUB
   exec {hold}>&-
 }
 not_running() { ! kill -0 "$1"; }
+
+@test "a long answer full of colors is trimmed at once" {
+  eval "$(sed -n '/^BLANK_LINE_RE=/p;/^trim_blank_ends() {/,/^}/p' "$SCRIPT_PATH")"
+  local long="" out i before
+  for i in $(seq 400); do long+=$'\e[38;2;1;2;3mword '"$i"$' \e[1mand more\e[0m of the line\e[0m\n'; done
+  before=$SECONDS
+  trim_blank_ends out $'\n\e[0m\n'"$long"$'\n\e[0m\e[K\n\n'
+  # It took 40s; a busy machine needs well under one
+  ((SECONDS - before < 5))
+  [ "$out" = "${long%$'\n'}" ]
+  trim_blank_ends out $'\n\e[0m\n'
+  [ -z "$out" ]
+  trim_blank_ends out $' \n\nx'
+  [ "$out" = $' \n\nx' ]
+}

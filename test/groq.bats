@@ -296,3 +296,70 @@ EOF
   run "$SCRIPT_PATH" --no-pager -p groq -r "third"
   [ "$(jq .turn_count "$SESSION_DIR/first.json")" -eq 3 ]
 }
+
+limited() { export CURL_STUB_LIMITED="Rate limit reached: Limit 8000, Used 7000. Please try again in $1. Need more tokens?"; }
+
+@test "chat: refused for the limit a minute, it waits and asks once more" {
+  limited 760ms
+  LINES_IN=("one")
+  chat -p groq
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Rate limit reached"*"asking again in 1s"* ]]
+  [ "$(ls "$LOG" | grep -c json)" -eq 2 ]
+  [ "$(jq -c '[.turn_count, .is_error]' "$SESSION_DIR/one.json")" = '[1,false]' ]
+}
+
+@test "a longer limit, or a question outside a chat, is not waited for" {
+  limited 5h2m1s
+  LINES_IN=("one")
+  chat -p groq
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"asking again"* ]]
+  rm -r "$LOG"
+  limited 1s
+  ask -p groq "one"
+  [ "$status" -eq 1 ]
+  [[ "$output$stderr" != *"asking again"* ]]
+  [ "$(ls "$LOG" | grep -c json)" -eq 1 ]
+}
+
+@test "chat: Ctrl-C ends the wait, and /retry asks" {
+  limited 1m30s
+  AI_ASK_FORCE_INTERACTIVE='' run python3 "$BATS_TEST_DIRNAME/helpers/pty_run.py" 'expect:> ' 'send:one\r' 'expect:asking again in 9' \
+    'send:\x03' 'expect:not asked again' 'send:/retry\r' 'expect:chunks' 'expect:> ' 'send:exit\r' -- "$SCRIPT_PATH" --no-pager -p groq
+  [ "$status" -eq 0 ]
+  [ "$(ls "$LOG" | grep -c json)" -eq 2 ]
+}
+
+@test "limit_wait: every form of time Groq gives" {
+  source_ai_ask
+  local text want got
+  while read -r text want; do
+    limit_wait got "Please try again in $text. More."
+    [ "$got" = "$want" ]
+  done << EOF
+7.66s 8
+1m2.5s 63
+2m 120
+1h2m3s 3724
+760ms 1
+08s 9
+soon 0
+EOF
+  limit_wait got "Rate limit reached"
+  [ "$got" = 0 ]
+}
+
+@test "words that come at once are shown together, and all of them" {
+  local i
+  for i in $(seq 200); do printf 'data: {"id":"c1","choices":[{"index":0,"delta":{"content":"w%d "}}]}\n\n' "$i"; done > "$TEST_TEMP_DIR/fast"
+  cp "$TEST_TEMP_DIR/fast" "$TEST_TEMP_DIR/broken"
+  printf 'data: {"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n' >> "$TEST_TEMP_DIR/fast"
+  CURL_STUB_FIXTURE="$TEST_TEMP_DIR/fast" ask -p groq --save-raw "fast"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .answer "$SESSION_DIR/fast.json")" = "$(printf 'w%d ' $(seq 200))" ]
+  [ "$(grep -c content_block_delta "$SESSION_DIR/fast.jsonl")" -lt 100 ]
+  # One that breaks off keeps what was waiting
+  CURL_STUB_FIXTURE="$TEST_TEMP_DIR/broken" ask -p groq "broken"
+  [ "$(jq -r .answer "$SESSION_DIR/broken.json" | wc -w)" -eq 200 ]
+}

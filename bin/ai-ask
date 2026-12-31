@@ -341,7 +341,7 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-AI_ASK_VERSION="0.24.1"
+AI_ASK_VERSION="0.25.0"
 print_version() {
   printf 'ai-ask %s\n' "$AI_ASK_VERSION"
 }
@@ -873,6 +873,26 @@ groq_ready() {
     echo "ai-ask: GROQ_API_KEY has a character no key has (a space or a quote?)" >&2
     return 1
   fi
+}
+
+# limit_wait OUT TEXT: the seconds, rounded up, in Groq's "try again in 1m2.5s" (or
+# 760ms); 0 when TEXT has no such time
+limit_wait() {
+  local _s=0 _t
+  if [[ "$2" =~ try\ again\ in\ (([0-9]+h)?([0-9]+m)?([0-9]+(\.[0-9]+)?s)?|[0-9.]+ms)([^a-z0-9]|$) && -n "${BASH_REMATCH[1]}" ]]; then
+    _t="${BASH_REMATCH[1]}"
+    if [[ "$_t" == *ms ]]; then
+      _s=$((10#0${_t%%[.m]*} / 1000 + 1))
+    else
+      if [[ -n "${BASH_REMATCH[2]}" ]]; then _s=$((10#${BASH_REMATCH[2]%h} * 3600)); fi
+      if [[ -n "${BASH_REMATCH[3]}" ]]; then _s=$((_s + 10#${BASH_REMATCH[3]%m} * 60)); fi
+      if [[ -n "${BASH_REMATCH[4]}" ]]; then
+        _t="${BASH_REMATCH[4]%s}"
+        _s=$((_s + 10#${_t%.*} + 1))
+      fi
+    fi
+  fi
+  printf -v "$1" '%d' "$_s"
 }
 
 # refresh_groq_models [SECONDS]: save the models that take and give text, with their
@@ -4387,31 +4407,16 @@ render_ready() {
 
 # trim_blank_ends OUT TEXT: TEXT without the lines at its start and end that show
 # nothing: empty, or only escape sequences (a renderer pads with them)
+# By lines, as cutting them off one long string takes bash seconds.
+BLANK_LINE_RE=$'^(\e\\[[^a-zA-Z]*[a-zA-Z])*$'
 trim_blank_ends() {
-  local _out="$1" _t="$2" _line
-  while [[ "$_t" == *$'\n'* ]]; do
-    _line="${_t%%$'\n'*}"
-    line_is_blank "$_line" || break
-    _t="${_t#*$'\n'}"
-  done
-  while [[ "$_t" == *$'\n'* ]]; do
-    _line="${_t##*$'\n'}"
-    line_is_blank "$_line" || break
-    _t="${_t%$'\n'*}"
-  done
-  if line_is_blank "$_t"; then _t=""; fi
-  printf -v "$_out" '%s' "$_t"
-}
-
-line_is_blank() {
-  local _s="$1" _pre _rest
-  while [[ "$_s" == *$'\e['* ]]; do
-    _pre="${_s%%$'\e['*}"
-    _rest="${_s#*$'\e['}"
-    _rest="${_rest#*[a-zA-Z]}"
-    _s="$_pre$_rest"
-  done
-  [[ -z "$_s" ]]
+  local -a _lines
+  local _first=0 _end IFS=$'\n'
+  mapfile -t _lines <<< "$2"
+  _end=${#_lines[@]}
+  while ((_first < _end)) && [[ "${_lines[_first]}" =~ $BLANK_LINE_RE ]]; do _first=$((_first + 1)); done
+  while ((_end > _first)) && [[ "${_lines[_end - 1]}" =~ $BLANK_LINE_RE ]]; do _end=$((_end - 1)); done
+  printf -v "$1" '%s' "${_lines[*]:_first:_end - _first}"
 }
 
 # A block of text ended, or the answer did: show all that is gathered, even
@@ -4483,6 +4488,13 @@ GROQ_STREAM_JQ='
   def say($event): .out += [$event];
   def partial($event): say({type: "stream_event", event: $event});
   def session: if $session != "" then $session else .id end;
+  # Text to show waits in .ready. Groq sends many words faster than they can be
+  # shown one by one, so those within 50ms of the last go together; show_all is
+  # for when something else comes next.
+  def show_all: if .ready == "" then . else
+      .ready as $ready | .text += $ready | .ready = "" | .shown = now
+      | partial({type: "content_block_delta", delta: {type: "text_delta", text: $ready}}) end;
+  def show_ready: if now - .shown < 0.05 then . else show_all end;
   def usage_now: if .usage == null then null else
       (.usage.prompt_tokens_details.cached_tokens // 0) as $cached
       | {input_tokens: ((.usage.prompt_tokens // 0) - $cached), cache_read_input_tokens: $cached,
@@ -4504,7 +4516,7 @@ GROQ_STREAM_JQ='
      elif .http == 413 or ($message | test("reduce the length|context.length")) then " (/new starts without the earlier turns)"
      elif $code == "rate_limit_exceeded" and $tools != "" then " (what the tools read counts: wait a moment, or turn them off with --tools=none or /tools none)"
      else "" end) as $hint
-    | .failed = true
+    | show_all | .failed = true
     | if .id == null and $code == "model_not_found" then
         say({type: "assistant", error: $code, message: {content: [{type: "text", text: "Groq: \($message)"}]}})
       elif .text != "" then whole_message else . end
@@ -4533,9 +4545,6 @@ GROQ_STREAM_JQ='
           elif ($ends | length) < 2 and ($rest | test("^([0-9]{1,4}(†.{0,60})?)?$")) then .raw = "【" + $rest
           else .ready += "【" | .raw = $rest | cited end
       end;
-  def show_ready: if .ready == "" then . else
-      .ready as $ready | .text += $ready | .ready = ""
-      | partial({type: "content_block_delta", delta: {type: "text_delta", text: $ready}}) end;
   # What is left of a mark, then the links
   def finish_text:
     (if .raw | test("†") then . else .ready += .raw end) | .raw = ""
@@ -4544,7 +4553,7 @@ GROQ_STREAM_JQ='
          | .ready += "\n\nSources:\n\n" + ([.sources | to_entries[]
              | "- [\(.key + 1)] " + ($titles[.value] // "" | gsub("\\s+"; " ") | if . == "" then "" else . + ": " end) + .value]
              | join("\n")) end)
-    | show_ready;
+    | show_all;
   # A tool comes twice, when it starts and again with its output. It is passed on
   # as claude would: a tool_use, then a user event for its result.
   # The model writes the arguments, so any type can be there. An event that still
@@ -4593,9 +4602,10 @@ GROQ_STREAM_JQ='
          (if .thinking == "" or .gap then partial({type: "content_block_start", content_block: {type: "thinking"}}) else . end)
          | .thinking += $thought
        else . end)
+    | (if $c.delta.executed_tools then show_all else . end)
     | reduce ($c.delta.executed_tools[]? | objects) as $tool (.; tool($tool))
     | (if $words != "" then
-         (if .gap and .text != "" then .ready = "\n\n" else . end) | .gap = false
+         (if .gap and .text + .ready != "" then .ready += "\n\n" else . end) | .gap = false
          | .raw += $words
          | (if .pages == [] then .ready += .raw | .raw = "" else cited end)
          | show_ready
@@ -4604,7 +4614,7 @@ GROQ_STREAM_JQ='
     | .usage = (.data.usage // .data.x_groq.usage // .usage);
   foreach (inputs, null) as $line
     ({id: null, text: "", thinking: "", usage: null, finish: null, failed: false, body: "", http: 0, curl: "", out: [],
-      raw: "", ready: "", gap: false, started: {}, pages: [], titles: {}, sources: []};
+      raw: "", ready: "", shown: 0, gap: false, started: {}, pages: [], titles: {}, sources: []};
      .out = []
      | if .failed then .
        elif $line == null then
@@ -5385,6 +5395,34 @@ chat_prompt() {
   printf -v "$_out" '%s' "$_p"
 }
 
+# chat_ask QUESTION: ask_once in a chat. When Groq refuses the question for its limit
+# of tokens or requests a minute, wait as long as it says and ask once more; Ctrl-C
+# ends the wait. A longer wait (the limit of a day) is left to the user.
+LIMIT_WAIT_MOST=120
+chat_ask() {
+  local rc=0 secs left
+  ask_once "$1" || rc=$?
+  if ((rc != 1)) || [[ "$PROVIDER" != groq || -n "$answer_text" ]]; then return "$rc"; fi
+  limit_wait secs "$stream_error"
+  if ((secs == 0 || secs > LIMIT_WAIT_MOST)); then return "$rc"; fi
+  TURN_INTERRUPTED=0
+  if ((!CURSOR_MOVES)); then chat_note "asking again in ${secs}s (Ctrl-C stops)"; fi
+  for ((left = secs; left > 0 && !TURN_INTERRUPTED; left--)); do
+    if ((CURSOR_MOVES)); then printf '\r\e[2K%sasking again in %ds (Ctrl-C stops)%s' "$FG_DIM" "$left" "$RST" >&"$BAR_FD"; fi
+    sleep 1 || true
+  done
+  if ((CURSOR_MOVES)); then printf '\r\e[2K' >&"$BAR_FD"; fi
+  if ((TURN_INTERRUPTED)); then
+    chat_note "not asked again; /retry asks it"
+    return "$rc"
+  fi
+  RETRYING=1
+  rc=0
+  ask_once "$1" || rc=$?
+  RETRYING=0
+  return "$rc"
+}
+
 # Lines typed while an answer streamed are waiting at the next prompt, and would
 # look like a paste. PREFILL has them, on one line with the newline mark, for the
 # prompt to show: nothing is asked until Enter, and nothing is lost. Only after
@@ -5509,7 +5547,7 @@ chat_loop() {
     fi
 
     rc=0
-    ask_once "$line" || rc=$?
+    chat_ask "$line" || rc=$?
     RETRYING=0
     if ((rc != 130)); then LAST_TURN_STATUS=$rc; fi
     printf '\n' >&"$BAR_FD"
@@ -5554,7 +5592,11 @@ if [[ "$RESUME" -eq 1 ]]; then
 fi
 
 if [[ -n "$question" ]]; then
-  ask_once "$question" || LAST_TURN_STATUS=$?
+  if [[ "$INTERACTIVE" -eq 1 ]]; then
+    chat_ask "$question" || LAST_TURN_STATUS=$?
+  else
+    ask_once "$question" || LAST_TURN_STATUS=$?
+  fi
   if [[ -n "${_AI_ASK_PAGE_AFTER:-}" && "$INTERACTIVE" -eq 0 ]]; then
     page_answer_in_popup "$((LAST_TURN_STATUS != 0))"
   fi

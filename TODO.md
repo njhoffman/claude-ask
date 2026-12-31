@@ -89,11 +89,12 @@ Reviewed: 2026-12-31
 - [x] **`-r --claude-arg` says nothing with a Groq session** (p3) [bug] (added 2026-12-31) (done 2026-12-31 14:25)
   Without `-r` it is refused ("only for --provider=claude"); with `-r` the check is skipped and
   the argument ignored. Check again once `resume_session` knows the provider.
-- [ ] **Fast answers can show later than they arrive** (p3) [perf] (added 2026-12-31)
+- [x] **Fast answers can show later than they arrive** (p3) [perf] (added 2026-12-31) (done 2026-12-31 14:42)
   Each piece of text costs about 2.6ms (4,000 took 10.3s with a stub that does not wait), so about
   400 a second is the most. Measure with a real Groq answer first; if it lags, join the pieces
   already waiting before parsing or drawing.
-- [ ] **Offer to wait when Groq's rate limit is hit** (p3) [feature] (added 2026-12-31)
+  Measured: a 4.7s answer took 11.7s. Most was `trim_blank_ends`, slow on long colored text.
+- [x] **Offer to wait when Groq's rate limit is hit** (p3) [feature] (added 2026-12-31) (done 2026-12-31 14:42)
   A search used 7,300 of the free plan's 8,000 tokens a minute, so the next question often fails.
   Show how long to wait when the reply says so, or wait and ask again once in a chat.
 
@@ -115,5 +116,5 @@ Reviewed: 2026-12-31
 - [x] **CLAUDE.md's list of chat commands is out of date** (p3) [docs] (added 2026-12-31) (done 2026-12-31 14:25)
   The "Chat and resume" note lists the `/word` commands without `/provider` and `/tools`. Point at
   `CHAT_COMMANDS` instead of repeating it.
-- [ ] **Close Dependabot's PR #1** (p3) [chore] (added 2026-12-31)
+- [x] **Close Dependabot's PR #1** (p3) [chore] (added 2026-12-31) (done 2026-12-31 14:42)
   `main` already has bats-action 4.1.0, which is all it changes, but the PR is still open.
