@@ -434,8 +434,25 @@ STUB
 
 @test "with time between them, blocks still show one at a time" {
   counting_pager
-  export AI_ASK_RENDER_EVERY=100 CLAUDE_STUB_DELAY=0.3
+  export AI_ASK_RENDER_EVERY=20 AI_ASK_BIN="$TEST_TEMP_DIR/claude"
   export CLAUDE_STUB_FIXTURE="$TEST_TEMP_DIR/f"
+  # After each block it waits for the pager's run, then well over RENDER_EVERY
+  cat > "$AI_ASK_BIN" <<STUB
+#!/bin/bash
+cat > /dev/null
+blocks=0
+while IFS= read -r line; do
+  printf '%s\n' "\$line"
+  if [[ "\$line" != *text_delta* ]]; then continue; fi
+  blocks=\$((blocks + 1))
+  for ((i = 0; i < 300; i++)); do
+    if [[ "\$(grep -c . "$TEST_TEMP_DIR/pager-runs" 2> /dev/null)" -ge "\$blocks" ]]; then break; fi
+    sleep 0.05
+  done
+  sleep 0.5
+done < "$CLAUDE_STUB_FIXTURE"
+STUB
+  chmod +x "$AI_ASK_BIN"
   delta_fixture $'One.\n\n' $'Two.\n\n' $'Three.\n\n' > "$CLAUDE_STUB_FIXTURE"
   run "$SCRIPT_PATH" --pager "$TEST_TEMP_DIR/pager" "q"
   [ "$(cat "$TEST_TEMP_DIR/pager-runs")" = $'[One.]\n[Two.]\n[Three.]' ]
@@ -538,7 +555,7 @@ results_fixture() {
 
 @test "a dumb terminal: Ctrl-C stops an answer cleanly" {
   export CLAUDE_STUB_DELAY=0.4
-  TERM=dumb AI_ASK_FORCE_TTY= run python3 "$PTY" 'expect:> ' 'send:q\r' 'sleep:0.7' 'send:\x03' 'expect:(interrupted)' 'expect:> ' 'send:exit\r' -- "$SCRIPT_PATH" --no-pager
+  TERM=dumb AI_ASK_FORCE_TTY= run python3 "$PTY" 'expect:> ' 'send:q\r' "until:test -s '$CLAUDE_STUB_LOG'" 'send:\x03' 'expect:(interrupted)' 'expect:> ' 'send:exit\r' -- "$SCRIPT_PATH" --no-pager
   [[ "$output" != *$'\e[J'* ]]
   [[ "$output" != *$'\eD'* ]]
 }

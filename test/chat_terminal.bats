@@ -138,13 +138,13 @@ pty_chat() {
 
 @test "pty: Ctrl-C still stops an answer, and the chat goes on" {
   export CLAUDE_STUB_DELAY=0.4
-  pty_chat 'expect:> ' 'send:q\r' 'expect:connecting' 'sleep:0.5' 'send:\x03' 'expect:(interrupted)' 'expect:> ' 'send:exit\r'
+  pty_chat 'expect:> ' 'send:q\r' 'expect:connecting' "until:test -s '$CLAUDE_STUB_LOG'" 'send:\x03' 'expect:(interrupted)' 'expect:> ' 'send:exit\r'
   [ "$status" -eq 0 ]
   [[ "$output_clean" == *"(interrupted)"* ]]
 }
 
 @test "pty: Ctrl-\\ at the prompt ends the chat and puts the intr key back" {
-  run python3 "$PTY" 'expect:> ' 'send:\x1c' 'sleep:1.5' -- bash -c \
+  run python3 "$PTY" 'expect:> ' 'send:\x1c' 'expect:intr = ' -- bash -c \
     "'$SCRIPT_PATH' --no-pager; echo status=\$?; stty -a | grep -o 'intr = [^;]*'"
   output_clean=$(printf '%s' "$output" | strip_ansi | tr -d '\001\002\r')
   [[ "$output_clean" == *"status=131"* ]]
@@ -152,14 +152,26 @@ pty_chat() {
 }
 
 @test "pty: the intr key is put back when the chat is killed at the prompt" {
-  run python3 "$PTY" 'expect:> ' 'sleep:2.5' -- bash -c \
-    "timeout --foreground -s TERM 1 '$SCRIPT_PATH' --no-pager; stty -a | grep -o 'intr = [^;]*'"
+  local pid_file="$TEST_TEMP_DIR/pid"
+  run python3 "$PTY" 'expect:> ' "until:kill -TERM \$(cat '$pid_file')" 'expect:intr = ' -- bash -c \
+    "bash -c 'echo \$\$ > \"$pid_file\"; exec \"$SCRIPT_PATH\" --no-pager'; stty -a | grep -o 'intr = [^;]*'"
   output_clean=$(printf '%s' "$output" | strip_ansi | tr -d '\001\002\r')
   [[ "$output_clean" == *"intr = ^C"* ]]
 }
 
 @test "pty: a paste arriving in pieces is still one question" {
-  pty_chat 'expect:> ' 'send:line one\r' 'sleep:0.05' 'send:line two\r' 'sleep:0.05' 'send:line three\r' \
+  # The chat waits 0.1s for more of a paste; here 1s, and it says when it starts
+  mkdir "$TEST_TEMP_DIR/bin"
+  cat > "$TEST_TEMP_DIR/bin/sleep" <<STUB
+#!/bin/bash
+PATH="$PATH"
+if [[ "\$1" != 0.1 ]]; then exec sleep "\$@"; fi
+: > "$TEST_TEMP_DIR/waiting"
+exec sleep 1
+STUB
+  chmod +x "$TEST_TEMP_DIR/bin/sleep"
+  PATH="$TEST_TEMP_DIR/bin:$PATH" pty_chat 'expect:> ' 'send:line one\r' "until:test -e '$TEST_TEMP_DIR/waiting'" \
+    'send:line two\r' 'sleep:0.05' 'send:line three\r' \
     'expect:chunks' 'expect:> ' 'send:exit\r'
   [ "$(wc -l < "$CLAUDE_STUB_LOG")" -eq 1 ]
   grep -qF '| line one\nline two\nline three' "$CLAUDE_STUB_LOG"

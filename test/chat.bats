@@ -126,9 +126,10 @@ SID="full-session-001"
   set -m
   export CLAUDE_STUB_DELAY=0.5
   env --default-signal=INT "$SCRIPT_PATH" --no-pager > "$TEST_TEMP_DIR/out" 2>&1 \
-    < <(printf 'slow one\n'; sleep 3; printf 'after\n') &
+    < <(printf 'slow one\n'; wait_until grep -q '(interrupted)' "$TEST_TEMP_DIR/out"; printf 'after\n') &
   local pid=$!
-  sleep 1.2
+  # Once claude has the question
+  wait_until test -s "$CLAUDE_STUB_LOG"
   kill -INT "$pid"
   local rc=0
   wait "$pid" || rc=$?

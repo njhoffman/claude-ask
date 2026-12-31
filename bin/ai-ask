@@ -311,7 +311,7 @@ debug_log() {
 # CLI argument parsing
 # ---------------------------------------------------------------------------
 # In the script itself, so a copy of it knows; a test keeps it the same as VERSION
-AI_ASK_VERSION="0.23.1"
+AI_ASK_VERSION="0.23.2"
 print_version() {
   printf 'ai-ask %s\n' "$AI_ASK_VERSION"
 }

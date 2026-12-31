@@ -65,6 +65,15 @@ teardown() {
   fi
 }
 
+# wait_until COMMAND...: until it succeeds, 30s at most (then it fails)
+wait_until() {
+  local end=$((SECONDS + 30))
+  until "$@" 2> /dev/null; do
+    if ((SECONDS >= end)); then return 1; fi
+    sleep 0.05
+  done
+}
+
 # Source ai-ask functions without executing the main logic.
 # Sets _AI_ASK_SOURCED=1 so the script returns after defining functions.
 # Requires a dummy positional arg or THEME_DEMO=1 to pass arg validation.

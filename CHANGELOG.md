@@ -6,6 +6,13 @@ All notable changes to ai-ask (claude-ask until 0.23.0) are recorded here, in th
 
 ## [Unreleased]
 
+## [0.23.2] - 2026-12-31
+
+### Fixed
+
+- The test suite no longer fails on a busy machine: the tests wait for what they need to
+  see, not for a fixed time. `ai-ask` itself is unchanged.
+
 ## [0.23.1] - 2026-12-31
 
 ### Fixed

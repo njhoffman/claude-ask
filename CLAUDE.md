@@ -243,6 +243,9 @@ through a pager with a themed status bar redrawn just below the streamed text
 - **Renderers and format helpers** write into the variable named by their
   first argument (like `printf -v`), so a redraw forks nothing; their locals
   all start with `_`, so output variable names must not.
+- **Timing in tests**: wait for a condition, never a fixed time: `wait_until COMMAND` in bats,
+  `expect:` and `until:COMMAND` in `pty_run.py`, which reads until the command ends (and kills it
+  after 10s, so end the chat in the last step). Check by running the test with more busy loops than cores.
 - **Environment in tests**: CI has `TERM` unset or dumb, `SHELL=/bin/bash`, and no
   controlling terminal. Several tests failed only there, so before a release also
   run `env -i HOME="$HOME" PATH="$PATH" TERM=dumb LANG=C.UTF-8 setsid -w bats test

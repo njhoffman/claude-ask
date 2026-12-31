@@ -33,7 +33,7 @@ Reviewed: 2026-12-31
   `--no-stream`, `--save-raw`, `--demo-themes` and `--demo-output` are only in `--help`.
 - [x] **Dependabot's bats-action 4.1.0 PR is open since November** (p3) [chore] (added 2026-12-31) (done 2026-12-31 04:30)
   PR #1. Rebase it once 0.16.3 is pushed, since CI on main fails until then; then merge or close it.
-- [ ] **"blocks still show one at a time" fails on a busy machine** (p3) [test] (added 2026-12-31)
+- [x] **"blocks still show one at a time" fails on a busy machine** (p3) [test] (added 2026-12-31) (done 2026-12-31 11:20)
   `test/pipes_and_files.bats`, "with time between them": it counts on 0.3s between the stub's
   lines against `CLAUDE_ASK_RENDER_EVERY=100`, and failed once at a load of 37 on 8 cores (5 of
   5 passed alone). Since 0.17.0 a failure in CI also holds up the release. Give it more room, or
@@ -48,7 +48,7 @@ Reviewed: 2026-12-31
 - [x] **Rename the project to ai-ask** (p1) [feature] (added 2026-12-31) (done 2026-12-31 09:38)
   `ai-ask` is the command, `claude-ask` and `groq-ask` are it with `--provider` set. Move the
   saved sessions, usage log, config and history, and keep the `CLAUDE_ASK_*` variables working.
-- [ ] **Terminal and Ctrl-C tests can fail on a busy machine** (p3) [test] (added 2026-12-31)
+- [x] **Terminal and Ctrl-C tests can fail on a busy machine** (p3) [test] (added 2026-12-31) (done 2026-12-31 11:20)
   Also "Ctrl-C stops the answer", "a paste arriving in pieces" and "the width comes from", at a load of 28.
   `test/pipes_and_files.bats`: failed once in a full run at a load of 23 on 8 cores, passed on
   retry and 15 of 15 alone. The pty helper's output had no bar; perhaps it ends before reading all.
